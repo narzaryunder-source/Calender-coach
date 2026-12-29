@@ -37,13 +37,24 @@ object AlarmScheduler {
         return am.canScheduleExactAlarms()
     }
 
-    /** Schedule the next occurrence of every ringing event (food + exercise only, never sleep). */
+    /**
+     * Schedule the next occurrence of every ringing event (food + exercise
+     * only, never sleep). No alarm is scheduled before the routine start
+     * date: if the start date is in the future, the first alarms are set for
+     * that day (however far away), and from then on each firing reschedules
+     * the next day, so the system runs auto.
+     */
     fun scheduleAll(ctx: Context) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        // Clear old ring alarms first so nothing stale rings before the
+        // start date or after a category is turned off. Snooze/test alarms
+        // use different request codes and are left alone.
+        cancelRingAlarms(ctx)
         // Collect unique ring events across the week (training title varies by weekday,
         // so schedule per weekday occurrence for the coming 7 days, then reschedule daily).
         val now = System.currentTimeMillis()
-        for (dayOffset in 0..7) {
+        val firstDayOffset = maxOf(0, Prefs.daysUntilStart(ctx))
+        for (dayOffset in firstDayOffset..firstDayOffset + 7) {
             val day = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, dayOffset) }
             val dow = day.get(Calendar.DAY_OF_WEEK)
             // Edited times (Mohan's own start times) win over coach defaults.
@@ -113,10 +124,22 @@ object AlarmScheduler {
         am.cancel(pendingIntent(ctx, dummy))
     }
 
+    private val ringIds = listOf(
+        "banana", "training", "breakfast", "lunch", "snack", "walk", "dinner"
+    )
+
+    /** Cancel only the daily ring alarms (not snooze or test). */
+    fun cancelRingAlarms(ctx: Context) {
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        for (id in ringIds) {
+            val dummy = RoutineEvent(id, id, 0, 0, 0, 0, Category.FOOD, true, "")
+            am.cancel(pendingIntent(ctx, dummy))
+        }
+    }
+
     fun cancelAll(ctx: Context) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val ids = listOf("banana", "training", "breakfast", "lunch", "snack", "walk", "dinner", "test")
-        for (id in ids) {
+        for (id in ringIds + "test") {
             val dummy = RoutineEvent(id, id, 0, 0, 0, 0, Category.FOOD, true, "")
             am.cancel(pendingIntent(ctx, dummy))
             am.cancel(pendingIntent(ctx, dummy, codeOffset = 5000))

@@ -144,6 +144,13 @@ class MainActivity : Activity() {
         }
         content.addView(dateHeading)
         if (isTodayTab) {
+            content.addView(TextView(this).apply {
+                text = routineStatusLine(date)
+                textSize = 17f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(green)
+                setPadding(0, 4, 0, 4)
+            })
             content.addView(body(
                 "Coach order: eat full portions, train with form, sleep 10:15 PM. " +
                     "Tap the date to pick a day. Tap any event for detail, " +
@@ -279,6 +286,48 @@ class MainActivity : Activity() {
             selectedDate.get(Calendar.YEAR),
             selectedDate.get(Calendar.MONTH),
             selectedDate.get(Calendar.DAY_OF_MONTH)
+        ).show()
+    }
+
+    /** Simple status for the day being viewed, based on the routine start date. */
+    private fun routineStatusLine(date: Calendar): String {
+        val dayNumber = Prefs.routineDayNumber(this, date)
+        return when {
+            dayNumber < 1 -> {
+                val startFmt = SimpleDateFormat("d MMMM yyyy", Locale.US)
+                val daysToGo = 1 - dayNumber
+                val dayWord = if (daysToGo == 1) "day" else "days"
+                "Starts on ${startFmt.format(Prefs.startDate(this).time)} - " +
+                    "$daysToGo $dayWord to go. Alarms will start auto."
+            }
+            dayNumber <= 30 -> "Day $dayNumber of 30"
+            else -> "30 days complete. Alarms continue until you turn off."
+        }
+    }
+
+    /** Pick the routine start date. Alarms stay silent before it, then run auto. */
+    private fun pickStartDate() {
+        val start = Prefs.startDate(this)
+        DatePickerDialog(
+            this,
+            { _, year, month, dayOfMonth ->
+                Prefs.setStartDate(this, year, month, dayOfMonth)
+                // Cancel everything old, then schedule from the new start date.
+                AlarmScheduler.cancelAll(this)
+                AlarmScheduler.scheduleAll(this)
+                render()
+                val fmt = SimpleDateFormat("d MMMM yyyy", Locale.US)
+                val label = fmt.format(Prefs.startDate(this).time)
+                toast(
+                    if (Prefs.daysUntilStart(this) > 0)
+                        "Start date set to $label. Alarms will start auto that day."
+                    else
+                        "Start date set to $label. Alarms continue daily."
+                )
+            },
+            start.get(Calendar.YEAR),
+            start.get(Calendar.MONTH),
+            start.get(Calendar.DAY_OF_MONTH)
         ).show()
     }
 
@@ -458,6 +507,25 @@ class MainActivity : Activity() {
                 toast(if (checked) "Exercise alarms ON" else "Exercise alarms OFF")
             }
         })
+
+        content.addView(heading("Routine start date"))
+        val startFmt = SimpleDateFormat("d MMMM yyyy", Locale.US)
+        val startLabel = startFmt.format(Prefs.startDate(this).time)
+        val daysUntil = Prefs.daysUntilStart(this)
+        content.addView(body(
+            "Start date: $startLabel\n" +
+                when {
+                    daysUntil > 0 ->
+                        "Alarms will not ring before this date. From this day, " +
+                            "alarms start auto and continue every day."
+                    daysUntil == 0 ->
+                        "Routine starts today. Alarms run auto every day."
+                    else ->
+                        "Routine already started. Alarms run auto every day " +
+                            "until you turn them off."
+                }
+        ))
+        content.addView(bigButton("Pick start date") { pickStartDate() })
 
         content.addView(heading("Event times"))
         val editedCount = Prefs.editedTimeCount(this)

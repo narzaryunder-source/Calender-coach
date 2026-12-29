@@ -17,6 +17,13 @@ class AlarmReceiver : BroadcastReceiver() {
         val detail = intent.getStringExtra(AlarmScheduler.EXTRA_DETAIL) ?: ""
         val category = intent.getStringExtra(AlarmScheduler.EXTRA_CATEGORY) ?: Category.FOOD.name
 
+        // Safety: routine alarms never ring before the start date (a stale
+        // alarm from before the date was changed). Test alarm always rings.
+        if (id != "test" && Prefs.daysUntilStart(context) > 0) {
+            AlarmScheduler.scheduleAll(context)
+            return
+        }
+
         val alarmIntent = Intent(context, AlarmActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or

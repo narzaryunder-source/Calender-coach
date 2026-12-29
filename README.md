@@ -41,6 +41,11 @@ Budget ₹1,200/month special foods, home vegetables free, no fridge
   pick a new start time. It applies every day, duration stays the same, and
   the alarm reschedules to the new time. **Settings → Reset times to coach
   default** restores the original routine times
+- Routine start date: **Settings → Routine start date → Pick start date**
+  (default 1 January 2027). Alarms never ring before the start date; the
+  first alarms are set for that day and then continue auto every day, even
+  after day 30, until turned off in Settings. Today screen shows
+  "Starts on … - X days to go", "Day X of 30", or "30 days complete"
 - Week view and month calendar view, tap any day to open it
 - Event detail: food quantities/recipes and training instructions
 - Exact alarms (`AlarmManager.setAlarmClock`) for food + exercise only
