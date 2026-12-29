@@ -1,0 +1,433 @@
+package com.mohan.coachcalendar
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.GridLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+
+class MainActivity : Activity() {
+
+    private var selectedDate: Calendar = Calendar.getInstance()
+    private var tab: String = "today"
+    private lateinit var content: LinearLayout
+
+    private val green = Color.rgb(27, 122, 67)
+    private val dark = Color.rgb(16, 35, 26)
+    private val amber = Color.rgb(255, 213, 79)
+    private val lightBg = Color.rgb(244, 248, 245)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestNotificationPermission()
+        AlarmScheduler.scheduleAll(this)
+        buildUi()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AlarmScheduler.scheduleAll(this)
+        if (::content.isInitialized) render()
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
+            }
+        }
+    }
+
+    private fun buildUi() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(lightBg)
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.WHITE)
+            setPadding(48, 56, 48, 24)
+        }
+        header.addView(TextView(this).apply {
+            text = "Coach Calendar"
+            textSize = 28f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(dark)
+        })
+        header.addView(TextView(this).apply {
+            text = "Rings for exercise + food only. Sleep never rings."
+            textSize = 15f
+            setTextColor(Color.GRAY)
+        })
+        root.addView(header)
+
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(24, 20, 24, 8)
+        }
+        for ((key, label) in listOf(
+            "today" to "Today", "week" to "Week",
+            "month" to "Month", "settings" to "Settings"
+        )) {
+            tabs.addView(Button(this).apply {
+                text = label
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener { tab = key; render() }
+            })
+        }
+        root.addView(tabs)
+
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 16, 40, 64)
+        }
+        root.addView(ScrollView(this).apply { addView(content) })
+        setContentView(root)
+        render()
+    }
+
+    private fun render() {
+        content.removeAllViews()
+        when (tab) {
+            "week" -> renderWeek()
+            "month" -> renderMonth()
+            "settings" -> renderSettings()
+            else -> renderDay(selectedDate, isTodayTab = true)
+        }
+    }
+
+    private fun heading(text: String): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 21f
+        setTypeface(typeface, Typeface.BOLD)
+        setTextColor(dark)
+        setPadding(0, 24, 0, 12)
+    }
+
+    private fun body(text: String): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 16f
+        setTextColor(Color.DKGRAY)
+        setPadding(0, 6, 0, 6)
+    }
+
+    private fun renderDay(date: Calendar, isTodayTab: Boolean) {
+        val fmt = SimpleDateFormat("EEEE, d MMMM yyyy", Locale.US)
+        content.addView(heading(fmt.format(date.time)))
+        if (isTodayTab) {
+            content.addView(body(
+                "Coach order: eat full portions, train with form, sleep 10:15 PM. " +
+                    "Tap any event for recipe / training detail. Tick the box when done."
+            ))
+            val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            nav.addView(Button(this).apply {
+                text = "< Prev day"
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    selectedDate = (selectedDate.clone() as Calendar).apply {
+                        add(Calendar.DAY_OF_YEAR, -1)
+                    }
+                    render()
+                }
+            })
+            nav.addView(Button(this).apply {
+                text = "Today"
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener { selectedDate = Calendar.getInstance(); render() }
+            })
+            nav.addView(Button(this).apply {
+                text = "Next day >"
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    selectedDate = (selectedDate.clone() as Calendar).apply {
+                        add(Calendar.DAY_OF_YEAR, 1)
+                    }
+                    render()
+                }
+            })
+            content.addView(nav)
+        }
+
+        val events = Routine.eventsFor(date.get(Calendar.DAY_OF_WEEK))
+        for (event in events) {
+            content.addView(eventRow(date, event))
+        }
+    }
+
+    private fun eventRow(date: Calendar, event: RoutineEvent): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(28, 24, 28, 24)
+            setBackgroundColor(Color.WHITE)
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.setMargins(0, 8, 0, 8)
+            layoutParams = lp
+        }
+        val check = CheckBox(this).apply {
+            isChecked = Prefs.isDone(this@MainActivity, date, event.id)
+            setOnCheckedChangeListener { _, checked ->
+                Prefs.setDone(this@MainActivity, date, event.id, checked)
+            }
+        }
+        row.addView(check)
+        row.addView(TextView(this).apply {
+            text = "\u25CF"
+            textSize = 18f
+            setTextColor(when (event.category) {
+                Category.EXERCISE -> Color.rgb(27, 122, 67)
+                Category.FOOD -> Color.rgb(230, 126, 34)
+                Category.LIFE -> Color.rgb(120, 130, 140)
+            })
+            setPadding(16, 0, 0, 0)
+        })
+
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(20, 0, 12, 0)
+        }
+        texts.addView(TextView(this).apply {
+            text = event.title
+            textSize = 18f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(dark)
+        })
+        val ringLabel = when {
+            event.ring && event.category == Category.FOOD -> "  -  ALARM RINGS (food)"
+            event.ring && event.category == Category.EXERCISE -> "  -  ALARM RINGS (exercise)"
+            else -> "  -  no ring"
+        }
+        texts.addView(TextView(this).apply {
+            text = event.rangeLabel() + ringLabel
+            textSize = 14f
+            setTextColor(if (event.ring) green else Color.GRAY)
+        })
+        row.addView(texts)
+        row.setOnClickListener { showDetail(event) }
+        return row
+    }
+
+    private fun showDetail(event: RoutineEvent) {
+        AlertDialog.Builder(this)
+            .setTitle("${event.title}\n${event.rangeLabel()}")
+            .setMessage(event.detail)
+            .setPositiveButton("Got it, coach") { d, _ -> d.dismiss() }
+            .show()
+    }
+
+    private fun renderWeek() {
+        content.addView(heading("This week"))
+        content.addView(body("Tap a day to see its full routine."))
+        val monday = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+        }
+        val dayFmt = SimpleDateFormat("EEE d MMM", Locale.US)
+        for (i in 0..6) {
+            val day = (monday.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, i) }
+            val (training, _) = Routine.trainingFor(day.get(Calendar.DAY_OF_WEEK))
+            val isToday = isSameDay(day, Calendar.getInstance())
+            content.addView(Button(this).apply {
+                text = (if (isToday) "TODAY  " else "") +
+                    "${dayFmt.format(day.time)}  -  $training"
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                setPadding(36, 28, 36, 28)
+                setOnClickListener {
+                    selectedDate = day
+                    tab = "today"
+                    render()
+                }
+            })
+        }
+        content.addView(body(
+            "\nWeekly split: Mon Push+Squat, Tue Zone 2, Wed mobility, Thu Pull+Squat, " +
+                "Fri HIIT cardio, Sat mobility+Zone 1, Sun rest + weigh-in."
+        ))
+    }
+
+    private fun renderMonth() {
+        val monthCal = (selectedDate.clone() as Calendar).apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+        }
+        val fmt = SimpleDateFormat("MMMM yyyy", Locale.US)
+        content.addView(heading(fmt.format(monthCal.time)))
+
+        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        nav.addView(Button(this).apply {
+            text = "< Prev month"
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                selectedDate = (selectedDate.clone() as Calendar).apply { add(Calendar.MONTH, -1) }
+                render()
+            }
+        })
+        nav.addView(Button(this).apply {
+            text = "Next month >"
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                selectedDate = (selectedDate.clone() as Calendar).apply { add(Calendar.MONTH, 1) }
+                render()
+            }
+        })
+        content.addView(nav)
+
+        val grid = GridLayout(this).apply {
+            columnCount = 7
+            setPadding(0, 20, 0, 20)
+        }
+        for (label in listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")) {
+            grid.addView(TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                setTypeface(typeface, Typeface.BOLD)
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = 0
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                }
+            })
+        }
+        // Blank cells before the 1st (Monday-first)
+        val firstDow = monthCal.get(Calendar.DAY_OF_WEEK) // Sun=1..Sat=7
+        val blanks = (firstDow + 5) % 7
+        repeat(blanks) {
+            grid.addView(TextView(this).apply {
+                text = ""
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = 0
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                }
+            })
+        }
+        val daysInMonth = monthCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+        val today = Calendar.getInstance()
+        for (d in 1..daysInMonth) {
+            val day = (monthCal.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, d) }
+            val isToday = isSameDay(day, today)
+            val isSelected = isSameDay(day, selectedDate)
+            grid.addView(Button(this).apply {
+                text = if (isToday) "$d*" else "$d"
+                if (isSelected) setBackgroundColor(Color.rgb(200, 230, 210))
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = 0
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                }
+                setOnClickListener {
+                    selectedDate = day
+                    tab = "today"
+                    render()
+                }
+            })
+        }
+        content.addView(grid)
+        content.addView(body("* = today. Tap any date to open that day's routine, meals and training."))
+    }
+
+    private fun renderSettings() {
+        content.addView(heading("Alarm settings"))
+        content.addView(body(
+            "Alarms ring like a clock ONLY for exercise and food. " +
+                "Wake, study, wind-down and sleep never ring."
+        ))
+
+        content.addView(CheckBox(this).apply {
+            text = "Ring for FOOD (banana, breakfast, lunch, snack, dinner)"
+            textSize = 17f
+            isChecked = Prefs.ringFood(this@MainActivity)
+            setOnCheckedChangeListener { _, checked ->
+                Prefs.setRingFood(this@MainActivity, checked)
+                AlarmScheduler.scheduleAll(this@MainActivity)
+                toast(if (checked) "Food alarms ON" else "Food alarms OFF")
+            }
+        })
+        content.addView(CheckBox(this).apply {
+            text = "Ring for EXERCISE (training, Zone 1 walk)"
+            textSize = 17f
+            isChecked = Prefs.ringExercise(this@MainActivity)
+            setOnCheckedChangeListener { _, checked ->
+                Prefs.setRingExercise(this@MainActivity, checked)
+                AlarmScheduler.scheduleAll(this@MainActivity)
+                toast(if (checked) "Exercise alarms ON" else "Exercise alarms OFF")
+            }
+        })
+
+        content.addView(heading("Test it"))
+        content.addView(Button(this).apply {
+            text = "TEST ALARM (rings in 10 seconds)"
+            setPadding(36, 32, 36, 32)
+            setOnClickListener {
+                AlarmScheduler.scheduleTest(this@MainActivity)
+                toast("Test alarm in 10 seconds. Lock your phone and wait, Mohan.")
+            }
+        })
+
+        content.addView(heading("Permissions (do once)"))
+        val exactOk = AlarmScheduler.canScheduleExact(this)
+        content.addView(body(
+            if (exactOk) "Exact alarm permission: OK. Alarms will ring on time."
+            else "Exact alarm permission: NOT allowed yet. Tap below and allow 'Alarms & reminders'."
+        ))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            content.addView(Button(this).apply {
+                text = "Allow exact alarms (Alarms & reminders)"
+                setOnClickListener {
+                    try {
+                        startActivity(Intent(
+                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                            Uri.parse("package:$packageName")
+                        ))
+                    } catch (e: Exception) {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:$packageName")))
+                    }
+                }
+            })
+        }
+        content.addView(Button(this).apply {
+            text = "App settings (notifications, full-screen, battery)"
+            setOnClickListener {
+                startActivity(Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName")
+                ))
+            }
+        })
+        content.addView(body(
+            "\nIn App settings also check:\n" +
+                "1. Notifications = ON, sound ON\n" +
+                "2. Full-screen notifications = allowed (Android 14+)\n" +
+                "3. Battery = Unrestricted / Don't optimise (important on Xiaomi, Vivo, Oppo, Realme, Samsung)\n" +
+                "4. Allow auto-start if your phone shows that option\n\n" +
+                "Targets: 3,300-3,600 kcal/day, 115-130 g protein/day, gain 0.25-0.5 kg/week. " +
+                "Budget Rs 1,200/month special foods, home vegetables free, no fridge: cook fresh, small same-day buys."
+        ))
+    }
+
+    private fun isSameDay(a: Calendar, b: Calendar): Boolean =
+        a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
+            a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+
+    private fun toast(msg: String) =
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+}

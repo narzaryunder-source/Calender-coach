@@ -1,0 +1,1 @@
+# No custom ProGuard rules needed for v1.
