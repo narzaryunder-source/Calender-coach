@@ -46,7 +46,8 @@ object AlarmScheduler {
         for (dayOffset in 0..7) {
             val day = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, dayOffset) }
             val dow = day.get(Calendar.DAY_OF_WEEK)
-            for (event in Routine.ringEventsFor(dow)) {
+            // Edited times (Mohan's own start times) win over coach defaults.
+            for (event in Prefs.applyEditedTimes(ctx, Routine.ringEventsFor(dow))) {
                 if (!Prefs.categoryEnabled(ctx, event.category)) continue
                 val trigger = Calendar.getInstance().apply {
                     add(Calendar.DAY_OF_YEAR, dayOffset)
@@ -103,6 +104,13 @@ object AlarmScheduler {
         )
         val trigger = System.currentTimeMillis() + 10 * 1000L
         setExact(ctx, am, trigger, pendingIntent(ctx, event, codeOffset = 9000))
+    }
+
+    /** Cancel one event's alarm (used before rescheduling after a time edit). */
+    fun cancelEvent(ctx: Context, eventId: String) {
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val dummy = RoutineEvent(eventId, eventId, 0, 0, 0, 0, Category.FOOD, true, "")
+        am.cancel(pendingIntent(ctx, dummy))
     }
 
     fun cancelAll(ctx: Context) {

@@ -35,6 +35,12 @@ Budget ₹1,200/month special foods, home vegetables free, no fridge
 ## Features
 
 - Today schedule with check-off boxes (saved per day)
+- Date picker: tap the date title or **Pick date** button to jump to any day
+  (Prev / Next / Today buttons still there)
+- Edit event times: long-press an event, or **Edit time** inside its detail,
+  pick a new start time. It applies every day, duration stays the same, and
+  the alarm reschedules to the new time. **Settings → Reset times to coach
+  default** restores the original routine times
 - Week view and month calendar view, tap any day to open it
 - Event detail: food quantities/recipes and training instructions
 - Exact alarms (`AlarmManager.setAlarmClock`) for food + exercise only

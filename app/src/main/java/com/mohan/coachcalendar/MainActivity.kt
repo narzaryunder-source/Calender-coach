@@ -3,7 +3,9 @@ package com.mohan.coachcalendar
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.DatePickerDialog
 import android.app.NotificationManager
+import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -136,11 +138,16 @@ class MainActivity : Activity() {
 
     private fun renderDay(date: Calendar, isTodayTab: Boolean) {
         val fmt = SimpleDateFormat("EEEE, d MMMM yyyy", Locale.US)
-        content.addView(heading(fmt.format(date.time)))
+        val dateHeading = heading(fmt.format(date.time))
+        if (isTodayTab) {
+            dateHeading.setOnClickListener { showDatePicker() }
+        }
+        content.addView(dateHeading)
         if (isTodayTab) {
             content.addView(body(
                 "Coach order: eat full portions, train with form, sleep 10:15 PM. " +
-                    "Tap any event for recipe / training detail. Tick the box when done."
+                    "Tap the date to pick a day. Tap any event for detail, " +
+                    "long-press an event to edit its time. Tick the box when done."
             ))
             val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             nav.addView(Button(this).apply {
@@ -169,9 +176,22 @@ class MainActivity : Activity() {
                 }
             })
             content.addView(nav)
+            content.addView(Button(this).apply {
+                text = "Pick date"
+                textSize = 17f
+                setPadding(36, 28, 36, 28)
+                val lp = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                lp.setMargins(0, 8, 0, 8)
+                layoutParams = lp
+                setOnClickListener { showDatePicker() }
+            })
         }
 
-        val events = Routine.eventsFor(date.get(Calendar.DAY_OF_WEEK))
+        val events = Prefs.applyEditedTimes(
+            this, Routine.eventsFor(date.get(Calendar.DAY_OF_WEEK))
+        )
         for (event in events) {
             content.addView(eventRow(date, event))
         }
@@ -228,17 +248,81 @@ class MainActivity : Activity() {
             textSize = 14f
             setTextColor(if (event.ring) green else Color.GRAY)
         })
+        // Small note when Mohan changed this event's time himself.
+        if (Prefs.editedStartMinutes(this, event.id) != null) {
+            texts.addView(TextView(this).apply {
+                text = "Time edited by you"
+                textSize = 13f
+                setTextColor(Color.GRAY)
+            })
+        }
         row.addView(texts)
         row.setOnClickListener { showDetail(event) }
+        row.setOnLongClickListener {
+            editEventTime(event)
+            true
+        }
         return row
     }
 
+    private fun showDatePicker() {
+        DatePickerDialog(
+            this,
+            { _, year, month, dayOfMonth ->
+                selectedDate = (selectedDate.clone() as Calendar).apply {
+                    set(Calendar.YEAR, year)
+                    set(Calendar.MONTH, month)
+                    set(Calendar.DAY_OF_MONTH, dayOfMonth)
+                }
+                render()
+            },
+            selectedDate.get(Calendar.YEAR),
+            selectedDate.get(Calendar.MONTH),
+            selectedDate.get(Calendar.DAY_OF_MONTH)
+        ).show()
+    }
+
     private fun showDetail(event: RoutineEvent) {
+        var message = event.detail
+        if (Prefs.editedStartMinutes(this, event.id) != null) {
+            val coachDefault = Routine.eventsFor(selectedDate.get(Calendar.DAY_OF_WEEK))
+                .firstOrNull { it.id == event.id }
+            if (coachDefault != null) {
+                message += "\n\nTime edited by you. Coach default: " +
+                    coachDefault.rangeLabel() + "."
+            }
+        }
         AlertDialog.Builder(this)
             .setTitle("${event.title}\n${event.rangeLabel()}")
-            .setMessage(event.detail)
+            .setMessage(message)
             .setPositiveButton("Got it, coach") { d, _ -> d.dismiss() }
+            .setNeutralButton("Edit time") { d, _ ->
+                d.dismiss()
+                editEventTime(event)
+            }
             .show()
+    }
+
+    /** Edit one event's start time. Applies every day; alarm reschedules. */
+    private fun editEventTime(event: RoutineEvent) {
+        TimePickerDialog(
+            this,
+            { _, hourOfDay, minute ->
+                Prefs.setEditedStart(this, event.id, hourOfDay, minute)
+                // Clear the old alarm first, then schedule with the new time.
+                AlarmScheduler.cancelEvent(this, event.id)
+                AlarmScheduler.scheduleAll(this)
+                render()
+                val label = RoutineEvent.formatTime(hourOfDay, minute)
+                toast(
+                    if (event.ring) "${event.title} set to $label. Alarm updated."
+                    else "${event.title} set to $label."
+                )
+            },
+            event.hour,
+            event.minute,
+            false
+        ).show()
     }
 
     private fun renderWeek() {
@@ -373,6 +457,29 @@ class MainActivity : Activity() {
                 AlarmScheduler.scheduleAll(this@MainActivity)
                 toast(if (checked) "Exercise alarms ON" else "Exercise alarms OFF")
             }
+        })
+
+        content.addView(heading("Event times"))
+        val editedCount = Prefs.editedTimeCount(this)
+        content.addView(body(
+            "Long-press any event (or tap Edit time inside it) to change its start time. " +
+                "New time applies every day and the alarm moves with it." +
+                if (editedCount > 0) "\nYou edited $editedCount event time(s)." else ""
+        ))
+        content.addView(bigButton("Reset times to coach default") {
+            AlertDialog.Builder(this)
+                .setTitle("Reset times?")
+                .setMessage("All event times go back to coach default. Alarms will move back too.")
+                .setPositiveButton("Yes, reset") { d, _ ->
+                    d.dismiss()
+                    Prefs.clearAllEditedTimes(this)
+                    AlarmScheduler.cancelAll(this)
+                    AlarmScheduler.scheduleAll(this)
+                    render()
+                    toast("Times reset to coach default.")
+                }
+                .setNegativeButton("Cancel") { d, _ -> d.dismiss() }
+                .show()
         })
 
         content.addView(heading("Test it"))
