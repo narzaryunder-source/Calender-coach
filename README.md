@@ -35,6 +35,20 @@ Budget ₹1,200/month special foods, home vegetables free, no fridge
 ## Features
 
 - Today schedule with check-off boxes (saved per day)
+- **Routines tab** (routine picker):
+  - **Mohan Scientific Gain System** — SPECIAL, coach recommended, default.
+    The original scientific routine above, unchanged
+  - **Random Good Routine** — good healthy variety: different training and
+    food each day, fixed for that date (seeded by date, so it never changes
+    during the day), new variety tomorrow
+  - **+ Add your own routine** — name your routine, add events one by one
+    (name, time picker, Food / Exercise / Other, alarm rings yes/no),
+    delete events, save and use it. Saved on the phone; you can make many
+    own routines, pick any of them, or delete them. Food/Exercise events
+    with rings ON ring like coach alarms; Other never rings
+  - Selected routine name shows on the Today screen; Today, Week and alarms
+    all follow the selected routine. Start date, date picker, edit
+    time/reset and Special Access work the same for every routine
 - Date picker: tap the date title or **Pick date** button to jump to any day
   (Prev / Next / Today buttons still there)
 - Edit event times: long-press an event, or **Edit time** inside its detail,
@@ -122,11 +136,11 @@ Or in Android Studio: **VCS → Share Project on GitHub** and select the
 
 ```
 app/src/main/java/com/mohan/coachcalendar/
-  MainActivity.kt     Today / Week / Month / Settings UI (programmatic Views)
-  Routine.kt          Preloaded routine, training split, recipes/details
+  MainActivity.kt     Today / Week / Month / Routines / Settings UI (programmatic Views)
+  Routine.kt          Scientific routine, training split, Random Good Routine, custom routine type
   AlarmScheduler.kt   Exact alarms, snooze, test alarm
   AlarmReceiver.kt    Full-screen intent notification + reschedule
   AlarmActivity.kt    Ringing screen: tone, vibration, Done/Snooze
   BootReceiver.kt     Reschedule after reboot/update/time change
-  Prefs.kt            Check-off + ring toggles (SharedPreferences)
+  Prefs.kt            Check-off, ring toggles, selected + own routines (SharedPreferences JSON)
 ```

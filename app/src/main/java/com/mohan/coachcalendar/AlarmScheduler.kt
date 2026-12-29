@@ -56,9 +56,10 @@ object AlarmScheduler {
         val firstDayOffset = maxOf(0, Prefs.daysUntilStart(ctx))
         for (dayOffset in firstDayOffset..firstDayOffset + 7) {
             val day = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, dayOffset) }
-            val dow = day.get(Calendar.DAY_OF_WEEK)
-            // Edited times (Mohan's own start times) win over coach defaults.
-            for (event in Prefs.applyEditedTimes(ctx, Routine.ringEventsFor(dow))) {
+            // Selected routine (scientific / random / own) for that date.
+            // Edited times (Mohan's own start times) win over defaults.
+            val ringEvents = Prefs.eventsForDate(ctx, day).filter { it.ring }
+            for (event in Prefs.applyEditedTimes(ctx, ringEvents)) {
                 if (!Prefs.categoryEnabled(ctx, event.category)) continue
                 val trigger = Calendar.getInstance().apply {
                     add(Calendar.DAY_OF_YEAR, dayOffset)
@@ -124,14 +125,10 @@ object AlarmScheduler {
         am.cancel(pendingIntent(ctx, dummy))
     }
 
-    private val ringIds = listOf(
-        "banana", "training", "breakfast", "lunch", "snack", "walk", "dinner"
-    )
-
     /** Cancel only the daily ring alarms (not snooze or test). */
     fun cancelRingAlarms(ctx: Context) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        for (id in ringIds) {
+        for (id in Prefs.allRingEventIds(ctx)) {
             val dummy = RoutineEvent(id, id, 0, 0, 0, 0, Category.FOOD, true, "")
             am.cancel(pendingIntent(ctx, dummy))
         }
@@ -139,7 +136,7 @@ object AlarmScheduler {
 
     fun cancelAll(ctx: Context) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        for (id in ringIds + "test") {
+        for (id in Prefs.allRingEventIds(ctx) + "test") {
             val dummy = RoutineEvent(id, id, 0, 0, 0, 0, Category.FOOD, true, "")
             am.cancel(pendingIntent(ctx, dummy))
             am.cancel(pendingIntent(ctx, dummy, codeOffset = 5000))

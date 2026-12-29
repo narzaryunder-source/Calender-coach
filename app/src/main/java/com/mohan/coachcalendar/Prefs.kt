@@ -1,6 +1,8 @@
 package com.mohan.coachcalendar
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -143,5 +145,116 @@ object Prefs {
             )
         }
         return adjusted.sortedBy { it.hour * 60 + it.minute }
+    }
+
+    // ---- Routine picker: scientific (default) / random / own routines ----
+
+    const val ROUTINE_SCIENTIFIC = "scientific"
+    const val ROUTINE_RANDOM = "random"
+    private const val KEY_SELECTED_ROUTINE = "selected_routine"
+    private const val KEY_CUSTOM_ROUTINES = "custom_routines"
+
+    /** Selected routine id. Scientific is default and stays exactly as before. */
+    fun selectedRoutineId(ctx: Context): String =
+        ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+            .getString(KEY_SELECTED_ROUTINE, ROUTINE_SCIENTIFIC) ?: ROUTINE_SCIENTIFIC
+
+    fun setSelectedRoutineId(ctx: Context, id: String) {
+        ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE).edit()
+            .putString(KEY_SELECTED_ROUTINE, id).apply()
+    }
+
+    fun selectedRoutineName(ctx: Context): String = when (val id = selectedRoutineId(ctx)) {
+        ROUTINE_SCIENTIFIC -> "Mohan Scientific Gain System"
+        ROUTINE_RANDOM -> "Random Good Routine"
+        else -> customRoutines(ctx).firstOrNull { it.id == id }?.name
+            ?: "Mohan Scientific Gain System"
+    }
+
+    /** Events of the selected routine for one date (before edited times). */
+    fun eventsForDate(ctx: Context, date: Calendar): List<RoutineEvent> =
+        when (val id = selectedRoutineId(ctx)) {
+            ROUTINE_RANDOM -> randomEventsFor(date)
+            ROUTINE_SCIENTIFIC -> Routine.eventsFor(date.get(Calendar.DAY_OF_WEEK))
+            else -> customRoutines(ctx).firstOrNull { it.id == id }?.events
+                ?: Routine.eventsFor(date.get(Calendar.DAY_OF_WEEK))
+        }
+
+    fun customRoutines(ctx: Context): List<CustomRoutine> {
+        val raw = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+            .getString(KEY_CUSTOM_ROUTINES, null) ?: return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            (0 until array.length()).map { i ->
+                val obj = array.getJSONObject(i)
+                val evArray = obj.optJSONArray("events") ?: JSONArray()
+                val events = (0 until evArray.length()).map { j ->
+                    val e = evArray.getJSONObject(j)
+                    val start = e.optInt("start", 8 * 60)
+                    val end = (start + 30) % 1440
+                    RoutineEvent(
+                        id = e.optString("id"),
+                        title = e.optString("title"),
+                        hour = start / 60, minute = start % 60,
+                        endHour = end / 60, endMinute = end % 60,
+                        category = runCatching {
+                            Category.valueOf(e.optString("category", "LIFE"))
+                        }.getOrDefault(Category.LIFE),
+                        ring = e.optBoolean("ring", false),
+                        detail = e.optString("detail", "Your own routine event.")
+                    )
+                }.sortedBy { it.hour * 60 + it.minute }
+                CustomRoutine(obj.optString("id"), obj.optString("name"), events)
+            }.filter { it.id.isNotEmpty() && it.name.isNotEmpty() }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveCustomRoutine(ctx: Context, routine: CustomRoutine) {
+        val all = customRoutines(ctx).filter { it.id != routine.id } + routine
+        val array = JSONArray()
+        for (r in all) {
+            val obj = JSONObject()
+            obj.put("id", r.id)
+            obj.put("name", r.name)
+            val evArray = JSONArray()
+            for (e in r.events) {
+                val ev = JSONObject()
+                ev.put("id", e.id)
+                ev.put("title", e.title)
+                ev.put("start", e.hour * 60 + e.minute)
+                ev.put("category", e.category.name)
+                ev.put("ring", e.ring)
+                ev.put("detail", e.detail)
+                evArray.put(ev)
+            }
+            obj.put("events", evArray)
+            array.put(obj)
+        }
+        ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE).edit()
+            .putString(KEY_CUSTOM_ROUTINES, array.toString()).apply()
+    }
+
+    fun deleteCustomRoutine(ctx: Context, routineId: String) {
+        val remaining = customRoutines(ctx).filter { it.id != routineId }
+        // Rewrite storage without the deleted routine.
+        ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE).edit()
+            .remove(KEY_CUSTOM_ROUTINES).apply()
+        for (r in remaining) saveCustomRoutine(ctx, r)
+        if (selectedRoutineId(ctx) == routineId) {
+            setSelectedRoutineId(ctx, ROUTINE_SCIENTIFIC)
+        }
+    }
+
+    /** Every event id that could have a ring alarm (for clean cancelling). */
+    fun allRingEventIds(ctx: Context): List<String> {
+        val ids = mutableListOf(
+            "banana", "training", "breakfast", "lunch", "snack", "walk", "dinner"
+        )
+        for (routine in customRoutines(ctx)) {
+            for (event in routine.events) ids += event.id
+        }
+        return ids.distinct()
     }
 }

@@ -129,3 +129,109 @@ object Routine {
     fun ringEventsFor(dayOfWeek: Int): List<RoutineEvent> =
         eventsFor(dayOfWeek).filter { it.ring }
 }
+
+/** A routine Mohan made himself. Events repeat every day. */
+data class CustomRoutine(
+    val id: String,
+    val name: String,
+    val events: List<RoutineEvent>
+)
+
+/**
+ * Random Good Routine: healthy varied day, but fixed for each date.
+ * Seed is the date, so opening the app again never changes today's plan.
+ * Event ids match the scientific routine, so edited times still apply.
+ */
+fun randomEventsFor(date: Calendar): List<RoutineEvent> {
+    val seed = date.get(Calendar.YEAR) * 10000L +
+        (date.get(Calendar.MONTH) + 1) * 100L +
+        date.get(Calendar.DAY_OF_MONTH)
+    val rnd = kotlin.random.Random(seed)
+    fun pick(options: List<String>): String = options[rnd.nextInt(options.size)]
+    fun slot(baseMinutes: Int, spreadSteps: Int): Int =
+        baseMinutes + rnd.nextInt(-spreadSteps, spreadSteps + 1) * 15
+    fun event(
+        id: String, title: String, startMin: Int, durationMin: Int,
+        category: Category, ring: Boolean, detail: String
+    ): RoutineEvent {
+        val end = (startMin + durationMin) % 1440
+        return RoutineEvent(
+            id, title, startMin / 60, startMin % 60,
+            end / 60, end % 60, category, ring, detail
+        )
+    }
+
+    val isSunday = date.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY
+    val wake = slot(6 * 60 + 30, 2)              // 6:00 - 7:00 AM
+    val trainingStart = wake + 30
+    val training = if (isSunday) "Rest + easy walk" else pick(listOf(
+        "Push + Squat strength", "Pull + Squat strength", "Zone 2 cardio",
+        "Mobility + flexibility", "Full body strength", "HIIT cardio (easy level)",
+        "Legs + core strength", "Zone 1 long walk"
+    ))
+    val breakfastFood = pick(listOf(
+        "Nutty Pudding (oats, peanuts, banana)",
+        "Egg omelette + roti + banana",
+        "Sattu shake + peanuts + fruit",
+        "Oats porridge + milk + peanuts",
+        "Boiled eggs + oats + seasonal fruit"
+    ))
+    val lunchFood = pick(listOf(
+        "Super Veggie + dal + rice",
+        "Rajma + sabzi + roti",
+        "Chana curry + salad + rice",
+        "Dal + mixed sabzi + roti",
+        "Soya curry + vegetables + rice",
+        "Egg curry + sabzi + roti"
+    ))
+    val snackFood = pick(listOf(
+        "Sattu drink + banana", "Peanuts + seasonal fruit",
+        "Roasted chana + peanuts", "Peanut-banana shake",
+        "Boiled egg + fruit"
+    ))
+    val dinnerFood = pick(listOf(
+        "Soya curry + roti + sabzi", "Dal + sabzi + rice",
+        "Chicken curry + roti (cooked fresh)",
+        "Egg curry + vegetables + roti",
+        "Rajma + salad + rice", "Fish curry + rice (cooked fresh)"
+    ))
+    val lunch = slot(13 * 60, 2)                 // 12:30 - 1:30 PM
+    val snack = slot(16 * 60, 2)                 // 3:30 - 4:30 PM
+    val walk = slot(17 * 60 + 30, 2)             // 5:00 - 6:00 PM
+    val dinner = slot(18 * 60 + 45, 1)           // 6:30 - 7:00 PM
+    val sleep = slot(22 * 60 + 15, 1)            // 10:00 - 10:30 PM
+
+    val events = mutableListOf<RoutineEvent>()
+    events += event("wake", "Wake up + sunlight", wake, 15, Category.LIFE, false,
+        "Water, brush teeth, morning sunlight 5-10 minutes, make bed.")
+    if (!isSunday) {
+        events += event("banana", "Banana + water (pre-training)", trainingStart - 15, 15,
+            Category.FOOD, true, "1 banana + 1 glass water before training.")
+    }
+    events += event("training", "Training: $training", trainingStart, 60,
+        Category.EXERCISE, !isSunday,
+        "Random Good Routine training for today: $training. Warm up 5 minutes, " +
+            "form first, stop if dizzy or sharp pain. Week 1 keep it easy.")
+    events += event("breakfast", "Breakfast: $breakfastFood", trainingStart + 75, 30,
+        Category.FOOD, true,
+        "Big breakfast for healthy gain: $breakfastFood. Eat full portion, made fresh (no fridge).")
+    events += event("lunch", "Lunch: $lunchFood", lunch, 45,
+        Category.FOOD, true,
+        "Big lunch: $lunchFood. Add salad/vegetables from home. 5-minute walk after lunch.")
+    events += event("snack", "Snack: $snackFood", snack, 20,
+        Category.FOOD, true, "Skinny snack: $snackFood. Water + posture break.")
+    events += event("walk", "Zone 1 walk", walk, 30,
+        Category.EXERCISE, true,
+        "Easy walk 20-30 minutes. You can talk easily. Tall posture, slow breathing.")
+    events += event("dinner", "Dinner: $dinnerFood", dinner, 30,
+        Category.FOOD, true,
+        "Early big dinner: $dinnerFood. Eat slowly, full portion. " +
+            "No junk or sugary drinks. Dinner finishes well before sleep.")
+    events += event("study", "Study", dinner + 45, 60, Category.LIFE, false,
+        "Study session. Phone away, one topic, write key points.")
+    events += event("winddown", "Wind down", sleep - 45, 45, Category.LIFE, false,
+        "Phone down, brush + floss, room cool and dark, lay out tomorrow's clothes.")
+    events += event("sleep", "Sleep", sleep, (wake + 1440 - sleep) % 1440,
+        Category.LIFE, false, "Sleep well. Muscle grows in sleep. Sleep never rings.")
+    return events.sortedBy { it.hour * 60 + it.minute }
+}
