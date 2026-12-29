@@ -73,18 +73,20 @@ signing config; debug APK is fine for personal use).
 
 ## First-time permission setup on the phone (important)
 
-1. Open the app once. Allow **Notifications** when asked.
-2. Settings tab → **Allow exact alarms** → allow "Alarms & reminders"
-   (Android 12+).
-3. Settings tab → **App settings**:
-   - Notifications ON with sound
-   - Full-screen notifications allowed (Android 14+)
-   - Battery: **Unrestricted / Don't optimise** (critical on Xiaomi, Vivo,
-     Oppo, Realme, Samsung — otherwise alarms can be delayed/killed)
-   - Allow auto-start if your phone offers it
-4. Settings tab → **TEST ALARM**, lock the phone, confirm it rings full-screen.
-5. Also set one phone Clock alarm for 6:30 AM wake-up (this app
-   intentionally does not ring for wake/sleep).
+Open app → **Settings** tab → **Special access (do once)**. Turn all ON:
+
+1. **Exact alarms** — tap button, allow "Alarms & reminders" (Android 12+).
+2. **Notifications** — ON, with sound.
+3. **Full-screen alarm** — allowed (Android 14+; older Android does not need it).
+4. **Battery unrestricted** — allow, so phone does not kill alarms
+   (critical on Xiaomi, Vivo, Oppo, Realme, Samsung).
+5. **Display over other apps** — allow, so alarm screen can open.
+6. **Auto-start** — some phones need Auto-start ON; button opens app settings.
+
+Each item shows simple **ON / OFF** status in the app. When all show ON,
+tap **TEST ALARM**, lock the phone, confirm it rings full-screen.
+Also set one phone Clock alarm for 6:30 AM wake-up (this app
+intentionally does not ring for wake/sleep).
 
 ## Push to GitHub
 

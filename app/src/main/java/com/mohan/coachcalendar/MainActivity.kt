@@ -3,6 +3,8 @@ package com.mohan.coachcalendar
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -10,6 +12,7 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup
@@ -382,46 +385,132 @@ class MainActivity : Activity() {
             }
         })
 
-        content.addView(heading("Permissions (do once)"))
-        val exactOk = AlarmScheduler.canScheduleExact(this)
+        content.addView(heading("Special access (do once)"))
         content.addView(body(
-            if (exactOk) "Exact alarm permission: OK. Alarms will ring on time."
-            else "Exact alarm permission: NOT allowed yet. Tap below and allow 'Alarms & reminders'."
+            "Turn these ON so alarm rings on time, even when phone is locked. " +
+                "Tap a button, turn it ON, then come back. Status updates by itself."
         ))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            content.addView(Button(this).apply {
-                text = "Allow exact alarms (Alarms & reminders)"
-                setOnClickListener {
-                    try {
-                        startActivity(Intent(
-                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                            Uri.parse("package:$packageName")
-                        ))
-                    } catch (e: Exception) {
-                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.parse("package:$packageName")))
-                    }
-                }
-            })
-        }
-        content.addView(Button(this).apply {
-            text = "App settings (notifications, full-screen, battery)"
-            setOnClickListener {
-                startActivity(Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+
+        // 1. Exact alarms
+        val exactOk = AlarmScheduler.canScheduleExact(this)
+        content.addView(body("1. Exact alarms: " + (if (exactOk) "ON" else "OFF")))
+        content.addView(bigButton("Allow exact alarms") {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                openSettings(Intent(
+                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
                     Uri.parse("package:$packageName")
                 ))
+            } else {
+                openAppDetails()
             }
         })
+
+        // 2. Notifications
+        val notifManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notifOk = notifManager.areNotificationsEnabled()
+        content.addView(body("2. Notifications: " + (if (notifOk) "ON" else "OFF")))
+        content.addView(bigButton("Allow notifications") { openNotificationSettings() })
+
+        // 3. Full-screen alarm notifications (Android 14+)
+        if (Build.VERSION.SDK_INT >= 34) {
+            val fullOk = notifManager.canUseFullScreenIntent()
+            content.addView(body("3. Full-screen alarm: " + (if (fullOk) "ON" else "OFF")))
+        } else {
+            content.addView(body("3. Full-screen alarm: ON (not needed on this Android)"))
+        }
+        content.addView(bigButton("Allow full-screen alarm") {
+            if (Build.VERSION.SDK_INT >= 34) {
+                try {
+                    startActivity(Intent(
+                        Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                        Uri.parse("package:$packageName")
+                    ))
+                } catch (e: Exception) {
+                    openNotificationSettings()
+                }
+            } else {
+                openNotificationSettings()
+            }
+        })
+
+        // 4. Battery unrestricted
+        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        val batteryOk = powerManager.isIgnoringBatteryOptimizations(packageName)
+        content.addView(body("4. Battery unrestricted: " + (if (batteryOk) "ON" else "OFF")))
+        content.addView(bigButton("Allow battery unrestricted") {
+            try {
+                startActivity(Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$packageName")
+                ))
+            } catch (e: Exception) {
+                openSettings(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }
+        })
+
+        // 5. Display over other apps
+        val overlayOk = Settings.canDrawOverlays(this)
+        content.addView(body("5. Display over other apps: " + (if (overlayOk) "ON" else "OFF")))
+        content.addView(bigButton("Allow display over other apps") {
+            openSettings(Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            ))
+        })
+
+        // 6. Auto-start help (some phones only)
         content.addView(body(
-            "\nIn App settings also check:\n" +
-                "1. Notifications = ON, sound ON\n" +
-                "2. Full-screen notifications = allowed (Android 14+)\n" +
-                "3. Battery = Unrestricted / Don't optimise (important on Xiaomi, Vivo, Oppo, Realme, Samsung)\n" +
-                "4. Allow auto-start if your phone shows that option\n\n" +
+            "6. Auto-start: some phones (Xiaomi, Vivo, Oppo, Realme) need Auto-start ON, " +
+                "otherwise alarm may not ring. Tap below and look for Auto-start."
+        ))
+        content.addView(bigButton("Open app settings for auto-start") { openAppDetails() })
+
+        content.addView(body(
+            "\nCoach check: all 5 above should show ON. Then tap TEST ALARM and lock phone.\n\n" +
                 "Targets: 3,300-3,600 kcal/day, 115-130 g protein/day, gain 0.25-0.5 kg/week. " +
                 "Budget Rs 1,200/month special foods, home vegetables free, no fridge: cook fresh, small same-day buys."
         ))
+    }
+
+    private fun bigButton(label: String, action: () -> Unit): Button = Button(this).apply {
+        text = label
+        textSize = 17f
+        setPadding(36, 30, 36, 30)
+        val lp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        lp.setMargins(0, 6, 0, 14)
+        layoutParams = lp
+        setOnClickListener { action() }
+    }
+
+    private fun openSettings(intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (e: Exception) {
+            openAppDetails()
+        }
+    }
+
+    private fun openAppDetails() {
+        try {
+            startActivity(Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$packageName")
+            ))
+        } catch (e: Exception) {
+            toast("Open phone Settings, then Apps, then Coach Calendar.")
+        }
+    }
+
+    private fun openNotificationSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            })
+        } catch (e: Exception) {
+            openAppDetails()
+        }
     }
 
     private fun isSameDay(a: Calendar, b: Calendar): Boolean =
