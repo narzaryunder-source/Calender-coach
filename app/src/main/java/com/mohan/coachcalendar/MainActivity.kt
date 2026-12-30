@@ -98,7 +98,7 @@ class MainActivity : Activity() {
             setTextColor(dark)
         })
         header.addView(TextView(this).apply {
-            text = "Rings for exercise + food only. Sleep never rings."
+            text = "Food + exercise ring. Sleep never rings."
             textSize = 15f
             setTextColor(Color.GRAY)
         })
@@ -201,7 +201,7 @@ class MainActivity : Activity() {
                 setTextColor(green)
                 setPadding(0, 4, 0, 4)
             })
-            content.addView(body("Tap event for recipe. Tick when done."))
+            content.addView(body("Tap event: when, what, how much."))
             val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             nav.addView(Button(this).apply {
                 text = "< Prev day"
@@ -337,13 +337,7 @@ class MainActivity : Activity() {
         })
         // One clear line: what to eat, or what to do. Tap the row for the
         // full recipe / plan for that weekday.
-        val whatLine = event.what.ifEmpty {
-            when (event.category) {
-                Category.FOOD -> "What to eat: tap to see"
-                Category.EXERCISE -> "What to do: tap to see"
-                Category.LIFE -> "What to do: tap to see"
-            }
-        }
+        val whatLine = event.what.ifEmpty { "What: tap to see" }
         texts.addView(TextView(this).apply {
             text = whatLine
             textSize = 14f
@@ -387,16 +381,17 @@ class MainActivity : Activity() {
     /** Simple status for the day being viewed, based on the routine start date. */
     private fun routineStatusLine(date: Calendar): String {
         val dayNumber = Prefs.routineDayNumber(this, date)
+        val isEasyDay = date.get(Calendar.YEAR) == 2026 &&
+            date.get(Calendar.MONTH) == Calendar.DECEMBER &&
+            date.get(Calendar.DAY_OF_MONTH) == 31
         return when {
+            isEasyDay && dayNumber < 1 -> "31 Dec: easy day, wake 7:15 AM."
             dayNumber < 1 -> {
-                val startFmt = SimpleDateFormat("d MMMM yyyy", Locale.US)
-                val daysToGo = 1 - dayNumber
-                val dayWord = if (daysToGo == 1) "day" else "days"
-                "Starts on ${startFmt.format(Prefs.startDate(this).time)} - " +
-                    "$daysToGo $dayWord to go. Alarms will start auto."
+                val startFmt = SimpleDateFormat("d MMM yyyy", Locale.US)
+                "Starts ${startFmt.format(Prefs.startDate(this).time)}."
             }
             dayNumber <= 30 -> "Day $dayNumber of 30"
-            else -> "30 days complete. Alarms continue until you turn off."
+            else -> "30 days done."
         }
     }
 
@@ -413,12 +408,7 @@ class MainActivity : Activity() {
                 render()
                 val fmt = SimpleDateFormat("d MMMM yyyy", Locale.US)
                 val label = fmt.format(Prefs.startDate(this).time)
-                toast(
-                    if (Prefs.daysUntilStart(this) > 0)
-                        "Start date set to $label. Alarms will start auto that day."
-                    else
-                        "Start date set to $label. Alarms continue daily."
-                )
+                toast("Start: $label.")
             },
             start.get(Calendar.YEAR),
             start.get(Calendar.MONTH),
@@ -427,17 +417,12 @@ class MainActivity : Activity() {
     }
 
     private fun showDetail(event: RoutineEvent) {
-        var message = event.detail
+        var message = "When: ${event.rangeLabel()}\n" + event.detail
         if (Prefs.editedStartMinutes(this, event.id) != null) {
-            val coachDefault = Prefs.eventsForDate(this, selectedDate)
-                .firstOrNull { it.id == event.id }
-            if (coachDefault != null) {
-                message += "\n\nTime edited by you. Coach default: " +
-                    coachDefault.rangeLabel() + "."
-            }
+            message += "\nTime edited by you."
         }
         AlertDialog.Builder(this)
-            .setTitle("${event.title}\n${event.rangeLabel()}")
+            .setTitle(event.title)
             .setMessage(message)
             .setPositiveButton("Got it, coach") { d, _ -> d.dismiss() }
             .setNeutralButton("Edit time") { d, _ ->
@@ -476,7 +461,7 @@ class MainActivity : Activity() {
         Prefs.setSelectedRoutineId(this, id)
         AlarmScheduler.cancelAll(this)
         AlarmScheduler.scheduleAll(this)
-        toast("$name selected. Alarms updated.")
+        toast("$name selected.")
         tab = "today"
         render()
     }
@@ -512,7 +497,7 @@ class MainActivity : Activity() {
         }
         card.addView(body(desc))
         card.addView(Button(this).apply {
-            text = if (selected) "SELECTED - using this routine" else "Use this routine"
+            text = if (selected) "SELECTED" else "Use this routine"
             textSize = 17f
             setPadding(36, 28, 36, 28)
             isEnabled = !selected
@@ -524,7 +509,7 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("Delete routine?")
-                        .setMessage("Delete \"$title\"? Coach scientific routine stays safe.")
+                        .setMessage("Delete \"$title\"?")
                         .setPositiveButton("Yes, delete") { d, _ ->
                             d.dismiss()
                             onDelete()
@@ -544,8 +529,8 @@ class MainActivity : Activity() {
 
         routineCard(
             "Mohan Scientific Gain System",
-            "SPECIAL - Coach recommended - Default",
-            "Coach routine. Food + training + sleep 10:15 PM.",
+            "SPECIAL - Coach default",
+            "What + when + how much. Starts 1 Jan.",
             selectedId == Prefs.ROUTINE_SCIENTIFIC,
             onUse = { selectRoutine(Prefs.ROUTINE_SCIENTIFIC, "Mohan Scientific Gain System") }
         )
@@ -556,8 +541,8 @@ class MainActivity : Activity() {
 
         routineCard(
             "Random Good Routine",
-            "Good variety, changes by day",
-            "Different good food + training each day.",
+            "Changes by day",
+            "Different food + training each day.",
             selectedId == Prefs.ROUTINE_RANDOM,
             onUse = { selectRoutine(Prefs.ROUTINE_RANDOM, "Random Good Routine") }
         )
@@ -565,8 +550,8 @@ class MainActivity : Activity() {
         for (routine in Prefs.customRoutines(this)) {
             routineCard(
                 routine.name,
-                "Your own routine - ${routine.events.size} events",
-                "${routine.events.size} events, same every day.",
+                "Your routine",
+                "${routine.events.size} events, same daily.",
                 selectedId == routine.id,
                 onUse = { selectRoutine(routine.id, routine.name) },
                 onDelete = {
@@ -596,9 +581,9 @@ class MainActivity : Activity() {
 
     private fun renderBuilder() {
         content.addView(heading("+ Add your own routine"))
-        content.addView(body("1. Give your routine a name."))
+        content.addView(body("1. Routine name"))
         val nameInput = EditText(this).apply {
-            hint = "Example: My Morning Routine"
+            hint = "My routine name"
             setText(draftName)
             textSize = 18f
             setPadding(28, 24, 28, 24)
@@ -607,9 +592,9 @@ class MainActivity : Activity() {
         draftNameInput = nameInput
         content.addView(nameInput)
 
-        content.addView(heading("2. Add events one by one"))
+        content.addView(heading("2. Add events"))
         val eventInput = EditText(this).apply {
-            hint = "Event name, example: Breakfast"
+            hint = "Event name"
             setText(draftEventName)
             textSize = 18f
             setPadding(28, 24, 28, 24)
@@ -640,7 +625,7 @@ class MainActivity : Activity() {
         content.addView(spinner)
 
         val ringCheck = CheckBox(this).apply {
-            text = "Alarm rings for this event (Food / Exercise only)"
+            text = "Alarm rings (food/exercise)"
             textSize = 17f
             isChecked = draftRing
         }
@@ -652,7 +637,7 @@ class MainActivity : Activity() {
             draftCategoryIndex = spinner.selectedItemPosition
             draftRing = ringCheck.isChecked
             if (eventName.isEmpty()) {
-                toast("Write event name first.")
+                toast("Write event name.")
                 return@bigButton
             }
             val category = when (draftCategoryIndex) {
@@ -670,14 +655,8 @@ class MainActivity : Activity() {
                     category = category,
                     // Other never rings, same rule as sleep/study.
                     ring = draftRing && category != Category.LIFE,
-                    detail = when (category) {
-                        Category.FOOD -> "What to eat: $eventName. Your own routine event."
-                        else -> "What to do: $eventName. Your own routine event."
-                    },
-                    what = when (category) {
-                        Category.FOOD -> "What to eat: $eventName"
-                        else -> "What to do: $eventName"
-                    }
+detail = "What: $eventName.\nHow much: your choice.",
+                    what = "What: $eventName"
                 )
             )
             draftEvents.sortBy { it.hour * 60 + it.minute }
@@ -688,7 +667,7 @@ class MainActivity : Activity() {
 
         content.addView(heading("3. Your events (${draftEvents.size})"))
         if (draftEvents.isEmpty()) {
-            content.addView(body("No events yet. Add first event above."))
+            content.addView(body("No events yet."))
         }
         for (event in draftEvents.toList()) {
             val row = LinearLayout(this).apply {
@@ -726,11 +705,11 @@ class MainActivity : Activity() {
         content.addView(bigButton("Save routine and use it") {
             val name = nameInput.text.toString().trim()
             if (name.isEmpty()) {
-                toast("Give your routine a name first.")
+                toast("Write routine name.")
                 return@bigButton
             }
             if (draftEvents.isEmpty()) {
-                toast("Add at least one event first.")
+                toast("Add one event.")
                 return@bigButton
             }
             val routine = CustomRoutine(
@@ -768,19 +747,20 @@ class MainActivity : Activity() {
     private fun renderShopping() {
         content.addView(heading("Buy list"))
         for (line in listOf(
-            "Soya 1kg",
+            "Soya 1kg, local Rs120 or less",
             "Peanuts 1kg",
             "Oats 1kg",
             "Sattu 500g",
-            "Cocoa small (only if Rs150 or less)",
+            "Cinnamon 100g",
             "Banana 4 at a time",
             "Orange 1 pack/week",
             "Eggs 6, 2 times/week"
         )) {
             content.addView(shoppingLine(line))
         }
-        content.addView(body("Home: rice, roti, dal, veg, oil, spices - free."))
+        content.addView(body("Home free: rice, roti, dal, veg, oil, spices."))
         content.addView(body("No fridge: cook fresh, eat fresh."))
+        content.addView(body("No cocoa. No sugar, honey, jaggery."))
         content.addView(bigButton("Back to Today") {
             tab = "today"
             render()
@@ -789,7 +769,7 @@ class MainActivity : Activity() {
 
     private fun renderWeek() {
         content.addView(heading("This week"))
-        content.addView(body("Tap a day to see its full routine."))
+        content.addView(body("Tap a day."))
         val monday = Calendar.getInstance().apply {
             set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
         }
@@ -889,12 +869,12 @@ class MainActivity : Activity() {
             })
         }
         content.addView(grid)
-        content.addView(body("* = today. Tap a date."))
+        content.addView(body("* = today. Tap date."))
     }
 
     private fun renderSettings() {
         content.addView(heading("Alarm settings"))
-        content.addView(body("Ring only for food + exercise. Sleep never rings."))
+        content.addView(body("Food + exercise ring. Sleep never rings."))
 
         content.addView(CheckBox(this).apply {
             text = "Ring for FOOD"
@@ -926,12 +906,7 @@ class MainActivity : Activity() {
         content.addView(heading("Routine start date"))
         val startFmt = SimpleDateFormat("d MMMM yyyy", Locale.US)
         val startLabel = startFmt.format(Prefs.startDate(this).time)
-        val daysUntil = Prefs.daysUntilStart(this)
-        content.addView(body(
-            "Start: $startLabel. " +
-                if (daysUntil > 0) "Alarms start auto that day."
-                else "Alarms run auto every day."
-        ))
+content.addView(body("Start: $startLabel."))
         content.addView(bigButton("Pick start date") { pickStartDate() })
 
         content.addView(heading("Event times"))
@@ -943,14 +918,14 @@ class MainActivity : Activity() {
         content.addView(bigButton("Reset times to coach default") {
             AlertDialog.Builder(this)
                 .setTitle("Reset times?")
-                .setMessage("All times back to coach default?")
+                .setMessage("Back to coach times?")
                 .setPositiveButton("Yes, reset") { d, _ ->
                     d.dismiss()
                     Prefs.clearAllEditedTimes(this)
                     AlarmScheduler.cancelAll(this)
                     AlarmScheduler.scheduleAll(this)
                     render()
-                    toast("Times reset to coach default.")
+                    toast("Coach times back.")
                 }
                 .setNegativeButton("Cancel") { d, _ -> d.dismiss() }
                 .show()
@@ -958,16 +933,16 @@ class MainActivity : Activity() {
 
         content.addView(heading("Test it"))
         content.addView(Button(this).apply {
-            text = "TEST ALARM (rings in 10 seconds)"
+            text = "TEST ALARM (10 seconds)"
             setPadding(36, 32, 36, 32)
             setOnClickListener {
                 AlarmScheduler.scheduleTest(this@MainActivity)
-                toast("Test alarm in 10 seconds. Lock your phone and wait, Mohan.")
+                toast("Lock phone. Alarm in 10 seconds.")
             }
         })
 
         content.addView(heading("Special access (do once)"))
-        content.addView(body("Turn all ON. Tap button, turn ON, come back."))
+        content.addView(body("Turn all ON, one by one."))
 
         // 1. Exact alarms
         val exactOk = AlarmScheduler.canScheduleExact(this)
@@ -994,7 +969,7 @@ class MainActivity : Activity() {
             val fullOk = notifManager.canUseFullScreenIntent()
             content.addView(body("3. Full-screen alarm: " + (if (fullOk) "ON" else "OFF")))
         } else {
-            content.addView(body("3. Full-screen alarm: ON (not needed on this Android)"))
+            content.addView(body("3. Full-screen alarm: ON"))
         }
         content.addView(bigButton("Allow full-screen alarm") {
             if (Build.VERSION.SDK_INT >= 34) {
@@ -1037,8 +1012,8 @@ class MainActivity : Activity() {
         })
 
         // 6. Auto-start help (some phones only)
-        content.addView(body("6. Auto-start: turn ON if your phone shows it."))
-        content.addView(bigButton("Open app settings for auto-start") { openAppDetails() })
+        content.addView(body("6. Auto-start: ON if shown."))
+        content.addView(bigButton("Open app settings") { openAppDetails() })
 
         content.addView(body("All ON? Tap TEST ALARM, lock phone."))
     }
@@ -1070,7 +1045,7 @@ class MainActivity : Activity() {
                 Uri.parse("package:$packageName")
             ))
         } catch (e: Exception) {
-            toast("Open phone Settings, then Apps, then Coach Calendar.")
+            toast("Settings > Apps > Coach Calendar.")
         }
     }
 
