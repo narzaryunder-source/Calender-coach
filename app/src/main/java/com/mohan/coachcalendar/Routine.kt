@@ -270,15 +270,6 @@ object Routine {
     fun ringEventsFor(dayOfWeek: Int): List<RoutineEvent> =
         eventsFor(dayOfWeek).filter { it.ring }
 
-    /** Weekly lunch / dinner / orange rotation, for the shopping screen. */
-    fun weeklyRotationLines(): List<String> =
-        listOf(
-            Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY, Calendar.THURSDAY,
-            Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY
-        ).map { day ->
-            "${dayName(day)}: lunch ${lunchProtein(day)}, dinner ${dinnerProtein(day)}" +
-                if (isOrangeDay(day)) ", 1 orange with dinner" else ""
-        }
 }
 
 /** A routine Mohan made himself. Events repeat every day. */

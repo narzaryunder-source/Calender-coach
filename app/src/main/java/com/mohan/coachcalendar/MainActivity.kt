@@ -201,11 +201,7 @@ class MainActivity : Activity() {
                 setTextColor(green)
                 setPadding(0, 4, 0, 4)
             })
-            content.addView(body("Routine: " + Prefs.selectedRoutineName(this)))
-            content.addView(body(
-                "Tap a food event to see today's recipe. Tap training to see what to do. " +
-                    "Tick the box when done. Long-press an event to edit its time."
-            ))
+            content.addView(body("Tap event for recipe. Tick when done."))
             val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             nav.addView(Button(this).apply {
                 text = "< Prev day"
@@ -250,7 +246,7 @@ class MainActivity : Activity() {
                 setOnClickListener { showDatePicker() }
             })
             dateAndShopping.addView(Button(this).apply {
-                text = "Shopping list"
+                text = "Buy list"
                 textSize = 16f
                 isAllCaps = false
                 setSingleLine(true)
@@ -543,23 +539,17 @@ class MainActivity : Activity() {
 
     private fun renderRoutines() {
         content.addView(heading("Routines"))
-        content.addView(body(
-            "Pick your routine. Alarms change automatically. " +
-                "Start date and Special Access stay same."
-        ))
+        content.addView(body("Pick one. Alarms change auto."))
         val selectedId = Prefs.selectedRoutineId(this)
 
         routineCard(
             "Mohan Scientific Gain System",
             "SPECIAL - Coach recommended - Default",
-            "Our special scientific routine: peanuts + water before training, Nutty Pudding " +
-                "breakfast (1 banana), Super Veggie lunch, cocoa peanut shake, early dinner, " +
-                "Push/Pull + Squat, Zone 2, HIIT, mobility, sleep 10:15 PM. " +
-                "Simple shopping about Rs 1,200/month, home food free, no fridge needed.",
+            "Coach routine. Food + training + sleep 10:15 PM.",
             selectedId == Prefs.ROUTINE_SCIENTIFIC,
             onUse = { selectRoutine(Prefs.ROUTINE_SCIENTIFIC, "Mohan Scientific Gain System") }
         )
-        content.addView(bigButton("Shopping list + weekly food rotation") {
+        content.addView(bigButton("Buy list") {
             tab = "shopping"
             render()
         })
@@ -567,9 +557,7 @@ class MainActivity : Activity() {
         routineCard(
             "Random Good Routine",
             "Good variety, changes by day",
-            "A good healthy routine with different training and food each day, from the same " +
-                "simple shopping list. Same plan all day, new variety tomorrow. " +
-                "Alarms ring for food + exercise only.",
+            "Different good food + training each day.",
             selectedId == Prefs.ROUTINE_RANDOM,
             onUse = { selectRoutine(Prefs.ROUTINE_RANDOM, "Random Good Routine") }
         )
@@ -578,9 +566,7 @@ class MainActivity : Activity() {
             routineCard(
                 routine.name,
                 "Your own routine - ${routine.events.size} events",
-                routine.events.joinToString("\n") {
-                    "${it.timeLabel()}  ${it.title}" + if (it.ring) "  (rings)" else ""
-                }.ifEmpty { "No events." },
+                "${routine.events.size} events, same every day.",
                 selectedId == routine.id,
                 onUse = { selectRoutine(routine.id, routine.name) },
                 onDelete = {
@@ -764,7 +750,7 @@ class MainActivity : Activity() {
     }
 
 
-    // ---- Shopping list ----
+    // ---- Buy list ----
 
     private fun shoppingLine(text: String): TextView = TextView(this).apply {
         this.text = text
@@ -780,62 +766,21 @@ class MainActivity : Activity() {
     }
 
     private fun renderShopping() {
-        content.addView(heading("Shopping list"))
-        content.addView(body(
-            "For Mohan Scientific Gain System. About Rs 1,200/month for these foods. " +
-                "Home rice, roti, dal, vegetables, oil and spices are free - not counted."
-        ))
-
-        content.addView(heading("Buy for the month (dry food)"))
-        content.addView(body("Keep in a closed box or jar. No fridge needed."))
+        content.addView(heading("Buy list"))
         for (line in listOf(
-            "Soya chunks - 1 kg",
-            "Peanuts - 1 kg",
-            "Oats, local plain - 1 kg (no costly brand, no flavour pack)",
-            "Sattu - 500 g",
-            "Cocoa powder, small local pack - only if Rs 150 or less. " +
-                "If it costs more, skip it. Plain peanut shake is fine."
+            "Soya 1kg",
+            "Peanuts 1kg",
+            "Oats 1kg",
+            "Sattu 500g",
+            "Cocoa small (only if Rs150 or less)",
+            "Banana 4 at a time",
+            "Orange 1 pack/week",
+            "Eggs 6, 2 times/week"
         )) {
             content.addView(shoppingLine(line))
         }
-
-        content.addView(heading("Buy small, again and again"))
-        content.addView(body("No fridge at home, so buy small and fresh."))
-        for (line in listOf(
-            "Banana - 4 at a time. Eat 1 per day, only in Nutty Pudding. " +
-                "Buy again when they are finishing.",
-            "Orange - 1 pack per week. Eat 1 orange on Tuesday, Thursday and Saturday, with dinner.",
-            "Eggs - 6 at a time, 2 times per week. Egg meals: Tuesday dinner, " +
-                "Friday lunch, Sunday dinner.",
-            "Chicken / fish - optional, only Saturday lunch, only if bought and cooked " +
-                "the same day. Soya is enough if not."
-        )) {
-            content.addView(shoppingLine(line))
-        }
-
-        content.addView(heading("Free from home"))
-        content.addView(shoppingLine(
-            "Rice and roti, dal / rajma / chana, vegetables, oil, spices, " +
-                "and garlic, ginger, lemon, onion, tomato if at home."
-        ))
-
-        content.addView(heading("No-fridge rule"))
-        content.addView(shoppingLine(
-            "Dry food in a closed box. Banana and orange outside, eat in a few days. " +
-                "Eggs use in a few days. Cook food fresh and eat it - do not keep cooked " +
-                "food for long. Shake is made fresh and drunk at once."
-        ))
-
-        content.addView(heading("Weekly food rotation"))
-        content.addView(body(
-            "Lunch is Super Veggie + the protein below + rice/roti. " +
-                "Dinner is the protein below + rice/roti + vegetables. " +
-                "Tap lunch or dinner on the Today screen for that day's full recipe."
-        ))
-        for (line in Routine.weeklyRotationLines()) {
-            content.addView(shoppingLine(line))
-        }
-
+        content.addView(body("Home: rice, roti, dal, veg, oil, spices - free."))
+        content.addView(body("No fridge: cook fresh, eat fresh."))
         content.addView(bigButton("Back to Today") {
             tab = "today"
             render()
@@ -867,10 +812,7 @@ class MainActivity : Activity() {
                 }
             })
         }
-        content.addView(body(
-            "\nRoutine: " + Prefs.selectedRoutineName(this) +
-                ". Change it any time in the Routines tab."
-        ))
+        content.addView(body("Routine: " + Prefs.selectedRoutineName(this)))
     }
 
     private fun renderMonth() {
@@ -947,18 +889,15 @@ class MainActivity : Activity() {
             })
         }
         content.addView(grid)
-        content.addView(body("* = today. Tap any date to open that day's routine, meals and training."))
+        content.addView(body("* = today. Tap a date."))
     }
 
     private fun renderSettings() {
         content.addView(heading("Alarm settings"))
-        content.addView(body(
-            "Alarms ring like a clock ONLY for exercise and food. " +
-                "Wake, study, wind-down and sleep never ring."
-        ))
+        content.addView(body("Ring only for food + exercise. Sleep never rings."))
 
         content.addView(CheckBox(this).apply {
-            text = "Ring for FOOD (pre-training peanuts, breakfast, lunch, shake, dinner)"
+            text = "Ring for FOOD"
             textSize = 17f
             isChecked = Prefs.ringFood(this@MainActivity)
             setOnCheckedChangeListener { _, checked ->
@@ -968,7 +907,7 @@ class MainActivity : Activity() {
             }
         })
         content.addView(CheckBox(this).apply {
-            text = "Ring for EXERCISE (training, Zone 1 walk)"
+            text = "Ring for EXERCISE"
             textSize = 17f
             isChecked = Prefs.ringExercise(this@MainActivity)
             setOnCheckedChangeListener { _, checked ->
@@ -978,12 +917,8 @@ class MainActivity : Activity() {
             }
         })
 
-        content.addView(heading("Shopping list"))
-        content.addView(body(
-            "What to buy for the scientific routine: soya, peanuts, oats, sattu, cocoa, " +
-                "banana, orange, eggs. About Rs 1,200/month. Home food is free."
-        ))
-        content.addView(bigButton("See shopping list") {
+        content.addView(heading("Buy list"))
+        content.addView(bigButton("See buy list") {
             tab = "shopping"
             render()
         })
@@ -993,31 +928,22 @@ class MainActivity : Activity() {
         val startLabel = startFmt.format(Prefs.startDate(this).time)
         val daysUntil = Prefs.daysUntilStart(this)
         content.addView(body(
-            "Start date: $startLabel\n" +
-                when {
-                    daysUntil > 0 ->
-                        "Alarms will not ring before this date. From this day, " +
-                            "alarms start auto and continue every day."
-                    daysUntil == 0 ->
-                        "Routine starts today. Alarms run auto every day."
-                    else ->
-                        "Routine already started. Alarms run auto every day " +
-                            "until you turn them off."
-                }
+            "Start: $startLabel. " +
+                if (daysUntil > 0) "Alarms start auto that day."
+                else "Alarms run auto every day."
         ))
         content.addView(bigButton("Pick start date") { pickStartDate() })
 
         content.addView(heading("Event times"))
         val editedCount = Prefs.editedTimeCount(this)
         content.addView(body(
-            "Long-press any event (or tap Edit time inside it) to change its start time. " +
-                "New time applies every day and the alarm moves with it." +
-                if (editedCount > 0) "\nYou edited $editedCount event time(s)." else ""
+            "Long-press event to change time." +
+                if (editedCount > 0) " Edited: $editedCount." else ""
         ))
         content.addView(bigButton("Reset times to coach default") {
             AlertDialog.Builder(this)
                 .setTitle("Reset times?")
-                .setMessage("All event times go back to coach default. Alarms will move back too.")
+                .setMessage("All times back to coach default?")
                 .setPositiveButton("Yes, reset") { d, _ ->
                     d.dismiss()
                     Prefs.clearAllEditedTimes(this)
@@ -1041,10 +967,7 @@ class MainActivity : Activity() {
         })
 
         content.addView(heading("Special access (do once)"))
-        content.addView(body(
-            "Turn these ON so alarm rings on time, even when phone is locked. " +
-                "Tap a button, turn it ON, then come back. Status updates by itself."
-        ))
+        content.addView(body("Turn all ON. Tap button, turn ON, come back."))
 
         // 1. Exact alarms
         val exactOk = AlarmScheduler.canScheduleExact(this)
@@ -1114,17 +1037,10 @@ class MainActivity : Activity() {
         })
 
         // 6. Auto-start help (some phones only)
-        content.addView(body(
-            "6. Auto-start: some phones (Xiaomi, Vivo, Oppo, Realme) need Auto-start ON, " +
-                "otherwise alarm may not ring. Tap below and look for Auto-start."
-        ))
+        content.addView(body("6. Auto-start: turn ON if your phone shows it."))
         content.addView(bigButton("Open app settings for auto-start") { openAppDetails() })
 
-        content.addView(body(
-            "\nCoach check: all 5 above should show ON. Then tap TEST ALARM and lock phone.\n\n" +
-                "Food: about Rs 1,200/month shopping, home rice/roti/dal/vegetables/oil/spices free, " +
-                "no fridge: cook fresh, buy banana/orange/eggs small. Eat full portions, sleep 10:15 PM."
-        ))
+        content.addView(body("All ON? Tap TEST ALARM, lock phone."))
     }
 
     private fun bigButton(label: String, action: () -> Unit): Button = Button(this).apply {
