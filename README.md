@@ -8,36 +8,71 @@ a full-screen alarm screen with looping alarm tone, vibration, big
 Original code and design, inspired by calendar-app features (today / week /
 month views, events). No Google code, assets or trademarks.
 
-## Routine preloaded (January 2027 coach schedule)
+## Routine preloaded (Mohan Scientific Gain System, from 1 January 2027)
+
+Simple structure: 5 tabs on one line (Today / Week / Month / Routines /
+Settings), Today screen split into Morning / Afternoon / Evening / Night,
+and every event says clearly **"What to eat"** or **"What to do"**.
+Tap a food event to see that weekday's recipe.
 
 | Time | Event | Rings? |
 |---|---|---|
 | 6:30 AM | Wake up + sunlight | No |
-| 6:45 AM | Banana + water (pre-training, Mon–Sat) | **Yes — food** |
+| 6:45 AM | Peanuts + water, pre-training (Mon–Sat, no banana) | **Yes — food** |
 | 7:00–8:00 AM | Training (see weekly split) | **Yes — exercise** |
-| 8:15 AM | Breakfast: Nutty Pudding (oats 50 g, peanuts 40 g, banana, milk powder 15 g, flax 5 g) | **Yes — food** |
-| 1:00 PM | Lunch: Super Veggie + rotating dal/rajma/chana/egg + 4 roti / 2.5 cups rice | **Yes — food** |
-| 4:00 PM | Skinny snack (sattu / peanuts / banana / chana rotation) | **Yes — food** |
+| 8:15 AM | Breakfast: Nutty Pudding (oats 30 g, peanuts 10 g, sattu 15 g, 1 banana — the only banana of the day) | **Yes — food** |
+| 1:00 PM | Lunch: Super Veggie (home vegetables) + rotating protein + rice/roti | **Yes — food** |
+| 4:00 PM | Cocoa peanut shake (peanuts 15 g blended with water + cocoa 1 tsp) | **Yes — food** |
 | 5:30 PM | Zone 1 walk | **Yes — exercise** |
-| 6:45 PM | Dinner (soya 50–60 g / egg / dal / chana / chicken-fish + roti/rice + veg) | **Yes — food** |
-| 7:30 PM | Economics study | No |
+| 6:45 PM | Dinner: rotating protein + rice/roti + vegetables (+ 1 orange Tue/Thu/Sat) | **Yes — food** |
+| 7:30 PM | Study | No |
 | 9:30 PM | Wind down (brush + floss, phone down) | No |
 | 10:15 PM | Sleep | **Never** |
 
 Weekly training split: **Mon** Push+Squat, **Tue** Zone 2 cardio,
 **Wed** mobility/flexibility, **Thu** Pull+Squat, **Fri** HIIT cardio
-(VO2 intervals, gradual), **Sat** mobility+Zone 1, **Sun** rest + weigh-in.
+(gradual), **Sat** mobility+Zone 1, **Sun** rest + weigh-in.
 
-Targets: 3,300–3,600 kcal/day, 115–130 g protein/day, gain 0.25–0.5 kg/week.
-Budget ₹1,200/month special foods, home vegetables free, no fridge
-(cook fresh, small same-day buys). Teen-safe: no supplements, no fasting.
+Weekly food rotation (also shown in the app's Shopping list screen, and
+each day's lunch/dinner event title + recipe follows it):
+
+| Day | Lunch protein | Dinner protein | Orange |
+|---|---|---|---|
+| Mon | Dal | Soya curry | — |
+| Tue | Rajma | Egg curry | 1 with dinner |
+| Wed | Chana | Dal | — |
+| Thu | Soya | Chana | 1 with dinner |
+| Fri | Egg (or dal) | Soya curry | — |
+| Sat | Soya (or chicken/fish, same-day buy) | Dal | 1 with dinner |
+| Sun | Dal | Egg curry | — |
+
+### Shopping list (about ₹1,200/month)
+
+In the app: **Today → Shopping list** (also in Routines and Settings).
+Home rice/roti/dal/rajma/chana/vegetables/oil/spices are free, not counted.
+No fridge: dry food in a closed box, small fresh buys, cook fresh.
+
+- **Buy for the month (dry):** soya chunks 1 kg, peanuts 1 kg,
+  local plain oats 1 kg, sattu 500 g, small local cocoa pack only if
+  ₹150 or less (skip it if costlier — plain peanut shake is fine).
+  Recipe portions are sized so these last about a month.
+- **Buy small, again and again:** banana 4 at a time (1/day, only in
+  Nutty Pudding), orange 1 pack/week (Tue/Thu/Sat with dinner),
+  eggs 6 at a time, 2 times/week (Tue dinner, Fri lunch, Sun dinner).
+  Chicken/fish optional Saturday lunch only, bought and cooked same day.
+
+Teen-safe: no supplements, no fasting, eat full portions, sleep 10:15 PM.
 
 ## Features
 
-- Today schedule with check-off boxes (saved per day)
+- Today schedule in Morning / Afternoon / Evening / Night sections, with
+  check-off boxes (saved per day) and a "What to eat / What to do" line
+  on every event; tap an event for that weekday's recipe or training plan
+- **Shopping list screen** (Today, Routines or Settings): monthly dry buys,
+  small fresh buys, free home food, no-fridge rule, weekly food rotation
 - **Routines tab** (routine picker):
   - **Mohan Scientific Gain System** — SPECIAL, coach recommended, default.
-    The original scientific routine above, unchanged
+    The scientific routine above (default)
   - **Random Good Routine** — good healthy variety: different training and
     food each day, fixed for that date (seeded by date, so it never changes
     during the day), new variety tomorrow
@@ -61,7 +96,8 @@ Budget ₹1,200/month special foods, home vegetables free, no fridge
   after day 30, until turned off in Settings. Today screen shows
   "Starts on … - X days to go", "Day X of 30", or "30 days complete"
 - Week view and month calendar view, tap any day to open it
-- Event detail: food quantities/recipes and training instructions
+- Event detail: that weekday's recipe (lunch/dinner rotation, orange days)
+  with quantities and simple steps, and training instructions
 - Exact alarms (`AlarmManager.setAlarmClock`) for food + exercise only
 - Full-screen `AlarmActivity`: looping alarm tone on alarm stream,
   vibration, big Done button, 5-minute snooze, back button does not dismiss
@@ -136,8 +172,8 @@ Or in Android Studio: **VCS → Share Project on GitHub** and select the
 
 ```
 app/src/main/java/com/mohan/coachcalendar/
-  MainActivity.kt     Today / Week / Month / Routines / Settings UI (programmatic Views)
-  Routine.kt          Scientific routine, training split, Random Good Routine, custom routine type
+  MainActivity.kt     Today / Week / Month / Routines / Settings + Shopping list UI (programmatic Views)
+  Routine.kt          Scientific routine + food rotation/recipes, training split, Random Good Routine, custom routine type
   AlarmScheduler.kt   Exact alarms, snooze, test alarm
   AlarmReceiver.kt    Full-screen intent notification + reschedule
   AlarmActivity.kt    Ringing screen: tone, vibration, Done/Snooze

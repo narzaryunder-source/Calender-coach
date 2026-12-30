@@ -37,6 +37,10 @@ class MainActivity : Activity() {
     private var selectedDate: Calendar = Calendar.getInstance()
     private var tab: String = "today"
     private lateinit var content: LinearLayout
+    private val tabButtons = mutableMapOf<String, Button>()
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     // Draft for "+ Add your own routine" builder
     private var draftEvents = mutableListOf<RoutineEvent>()
@@ -100,20 +104,35 @@ class MainActivity : Activity() {
         })
         root.addView(header)
 
+        // Tab bar: 5 equal tabs, one line each. Small text, no ALL-CAPS and
+        // no minimum button width, so "Routines" / "Settings" never wrap
+        // onto two lines on a narrow phone.
         val tabs = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(24, 20, 24, 8)
+            setBackgroundColor(Color.WHITE)
+            setPadding(dp(4), dp(2), dp(4), dp(6))
         }
         for ((key, label) in listOf(
             "today" to "Today", "week" to "Week", "month" to "Month",
             "routines" to "Routines", "settings" to "Settings"
         )) {
-            tabs.addView(Button(this).apply {
+            val tabButton = Button(this).apply {
                 text = label
-                textSize = 13f
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                textSize = 12f
+                isAllCaps = false
+                setSingleLine(true)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(dp(2), dp(8), dp(2), dp(8))
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { setMargins(dp(1), 0, dp(1), 0) }
                 setOnClickListener { tab = key; render() }
-            })
+            }
+            tabButtons[key] = tabButton
+            tabs.addView(tabButton)
         }
         root.addView(tabs)
 
@@ -128,11 +147,25 @@ class MainActivity : Activity() {
 
     private fun render() {
         content.removeAllViews()
+        // Shopping / builder screens belong to no tab; keep Today lit there.
+        val litTab = if (tab in tabButtons) tab else "today"
+        for ((key, button) in tabButtons) {
+            val selected = key == litTab
+            button.setTypeface(
+                button.typeface,
+                if (selected) Typeface.BOLD else Typeface.NORMAL
+            )
+            button.setTextColor(if (selected) green else Color.GRAY)
+            button.setBackgroundColor(
+                if (selected) Color.rgb(232, 245, 236) else Color.WHITE
+            )
+        }
         when (tab) {
             "week" -> renderWeek()
             "month" -> renderMonth()
             "routines" -> renderRoutines()
             "builder" -> renderBuilder()
+            "shopping" -> renderShopping()
             "settings" -> renderSettings()
             else -> renderDay(selectedDate, isTodayTab = true)
         }
@@ -170,9 +203,8 @@ class MainActivity : Activity() {
             })
             content.addView(body("Routine: " + Prefs.selectedRoutineName(this)))
             content.addView(body(
-                "Coach order: eat full portions, train with form, sleep 10:15 PM. " +
-                    "Tap the date to pick a day. Tap any event for detail, " +
-                    "long-press an event to edit its time. Tick the box when done."
+                "Tap a food event to see today's recipe. Tap training to see what to do. " +
+                    "Tick the box when done. Long-press an event to edit its time."
             ))
             val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             nav.addView(Button(this).apply {
@@ -201,25 +233,63 @@ class MainActivity : Activity() {
                 }
             })
             content.addView(nav)
-            content.addView(Button(this).apply {
+            val dateAndShopping = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            dateAndShopping.addView(Button(this).apply {
                 text = "Pick date"
-                textSize = 17f
-                setPadding(36, 28, 36, 28)
-                val lp = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-                lp.setMargins(0, 8, 0, 8)
-                layoutParams = lp
+                textSize = 16f
+                isAllCaps = false
+                setSingleLine(true)
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(dp(4), dp(10), dp(4), dp(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { setMargins(0, dp(4), dp(4), dp(4)) }
                 setOnClickListener { showDatePicker() }
             })
+            dateAndShopping.addView(Button(this).apply {
+                text = "Shopping list"
+                textSize = 16f
+                isAllCaps = false
+                setSingleLine(true)
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(dp(4), dp(10), dp(4), dp(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { setMargins(dp(4), dp(4), 0, dp(4)) }
+                setOnClickListener { tab = "shopping"; render() }
+            })
+            content.addView(dateAndShopping)
         }
 
         val events = Prefs.applyEditedTimes(
             this, Prefs.eventsForDate(this, date)
         )
+        var lastSection = ""
         for (event in events) {
+            val section = when {
+                event.hour < 12 -> "Morning"
+                event.hour < 17 -> "Afternoon"
+                event.hour < 21 -> "Evening"
+                else -> "Night"
+            }
+            if (section != lastSection) {
+                lastSection = section
+                content.addView(sectionHeading(section))
+            }
             content.addView(eventRow(date, event))
         }
+    }
+
+    private fun sectionHeading(text: String): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 16f
+        setTypeface(typeface, Typeface.BOLD)
+        setTextColor(green)
+        setPadding(0, 28, 0, 2)
     }
 
     private fun eventRow(date: Calendar, event: RoutineEvent): LinearLayout {
@@ -263,15 +333,26 @@ class MainActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(dark)
         })
-        val ringLabel = when {
-            event.ring && event.category == Category.FOOD -> "  -  ALARM RINGS (food)"
-            event.ring && event.category == Category.EXERCISE -> "  -  ALARM RINGS (exercise)"
-            else -> "  -  no ring"
-        }
+        val ringLabel = if (event.ring) "  -  Alarm rings" else "  -  No ring"
         texts.addView(TextView(this).apply {
             text = event.rangeLabel() + ringLabel
             textSize = 14f
             setTextColor(if (event.ring) green else Color.GRAY)
+        })
+        // One clear line: what to eat, or what to do. Tap the row for the
+        // full recipe / plan for that weekday.
+        val whatLine = event.what.ifEmpty {
+            when (event.category) {
+                Category.FOOD -> "What to eat: tap to see"
+                Category.EXERCISE -> "What to do: tap to see"
+                Category.LIFE -> "What to do: tap to see"
+            }
+        }
+        texts.addView(TextView(this).apply {
+            text = whatLine
+            textSize = 14f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, 4, 0, 0)
         })
         // Small note when Mohan changed this event's time himself.
         if (Prefs.editedStartMinutes(this, event.id) != null) {
@@ -471,19 +552,24 @@ class MainActivity : Activity() {
         routineCard(
             "Mohan Scientific Gain System",
             "SPECIAL - Coach recommended - Default",
-            "Our special scientific routine: Super Veggie lunch, Nutty Pudding breakfast, " +
-                "Push/Pull + Squat, Zone 2 cardio, HIIT, mobility, early dinner, " +
-                "sleep 10:15 PM. Made for healthy weight gain in your budget.",
+            "Our special scientific routine: peanuts + water before training, Nutty Pudding " +
+                "breakfast (1 banana), Super Veggie lunch, cocoa peanut shake, early dinner, " +
+                "Push/Pull + Squat, Zone 2, HIIT, mobility, sleep 10:15 PM. " +
+                "Simple shopping about Rs 1,200/month, home food free, no fridge needed.",
             selectedId == Prefs.ROUTINE_SCIENTIFIC,
             onUse = { selectRoutine(Prefs.ROUTINE_SCIENTIFIC, "Mohan Scientific Gain System") }
         )
+        content.addView(bigButton("Shopping list + weekly food rotation") {
+            tab = "shopping"
+            render()
+        })
 
         routineCard(
             "Random Good Routine",
             "Good variety, changes by day",
-            "A good healthy routine with different training and food each day - " +
-                "eggs, sattu, dal, rajma, chana, soya and more. Same plan all day, " +
-                "new variety tomorrow. Alarms ring for food + exercise.",
+            "A good healthy routine with different training and food each day, from the same " +
+                "simple shopping list. Same plan all day, new variety tomorrow. " +
+                "Alarms ring for food + exercise only.",
             selectedId == Prefs.ROUTINE_RANDOM,
             onUse = { selectRoutine(Prefs.ROUTINE_RANDOM, "Random Good Routine") }
         )
@@ -598,7 +684,14 @@ class MainActivity : Activity() {
                     category = category,
                     // Other never rings, same rule as sleep/study.
                     ring = draftRing && category != Category.LIFE,
-                    detail = "Your own routine event: $eventName."
+                    detail = when (category) {
+                        Category.FOOD -> "What to eat: $eventName. Your own routine event."
+                        else -> "What to do: $eventName. Your own routine event."
+                    },
+                    what = when (category) {
+                        Category.FOOD -> "What to eat: $eventName"
+                        else -> "What to do: $eventName"
+                    }
                 )
             )
             draftEvents.sortBy { it.hour * 60 + it.minute }
@@ -666,6 +759,85 @@ class MainActivity : Activity() {
         })
         content.addView(bigButton("Cancel") {
             tab = "routines"
+            render()
+        })
+    }
+
+
+    // ---- Shopping list ----
+
+    private fun shoppingLine(text: String): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 16f
+        setTextColor(Color.DKGRAY)
+        setBackgroundColor(Color.WHITE)
+        setPadding(32, 20, 32, 20)
+        val lp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        lp.setMargins(0, 6, 0, 6)
+        layoutParams = lp
+    }
+
+    private fun renderShopping() {
+        content.addView(heading("Shopping list"))
+        content.addView(body(
+            "For Mohan Scientific Gain System. About Rs 1,200/month for these foods. " +
+                "Home rice, roti, dal, vegetables, oil and spices are free - not counted."
+        ))
+
+        content.addView(heading("Buy for the month (dry food)"))
+        content.addView(body("Keep in a closed box or jar. No fridge needed."))
+        for (line in listOf(
+            "Soya chunks - 1 kg",
+            "Peanuts - 1 kg",
+            "Oats, local plain - 1 kg (no costly brand, no flavour pack)",
+            "Sattu - 500 g",
+            "Cocoa powder, small local pack - only if Rs 150 or less. " +
+                "If it costs more, skip it. Plain peanut shake is fine."
+        )) {
+            content.addView(shoppingLine(line))
+        }
+
+        content.addView(heading("Buy small, again and again"))
+        content.addView(body("No fridge at home, so buy small and fresh."))
+        for (line in listOf(
+            "Banana - 4 at a time. Eat 1 per day, only in Nutty Pudding. " +
+                "Buy again when they are finishing.",
+            "Orange - 1 pack per week. Eat 1 orange on Tuesday, Thursday and Saturday, with dinner.",
+            "Eggs - 6 at a time, 2 times per week. Egg meals: Tuesday dinner, " +
+                "Friday lunch, Sunday dinner.",
+            "Chicken / fish - optional, only Saturday lunch, only if bought and cooked " +
+                "the same day. Soya is enough if not."
+        )) {
+            content.addView(shoppingLine(line))
+        }
+
+        content.addView(heading("Free from home"))
+        content.addView(shoppingLine(
+            "Rice and roti, dal / rajma / chana, vegetables, oil, spices, " +
+                "and garlic, ginger, lemon, onion, tomato if at home."
+        ))
+
+        content.addView(heading("No-fridge rule"))
+        content.addView(shoppingLine(
+            "Dry food in a closed box. Banana and orange outside, eat in a few days. " +
+                "Eggs use in a few days. Cook food fresh and eat it - do not keep cooked " +
+                "food for long. Shake is made fresh and drunk at once."
+        ))
+
+        content.addView(heading("Weekly food rotation"))
+        content.addView(body(
+            "Lunch is Super Veggie + the protein below + rice/roti. " +
+                "Dinner is the protein below + rice/roti + vegetables. " +
+                "Tap lunch or dinner on the Today screen for that day's full recipe."
+        ))
+        for (line in Routine.weeklyRotationLines()) {
+            content.addView(shoppingLine(line))
+        }
+
+        content.addView(bigButton("Back to Today") {
+            tab = "today"
             render()
         })
     }
@@ -786,7 +958,7 @@ class MainActivity : Activity() {
         ))
 
         content.addView(CheckBox(this).apply {
-            text = "Ring for FOOD (banana, breakfast, lunch, snack, dinner)"
+            text = "Ring for FOOD (pre-training peanuts, breakfast, lunch, shake, dinner)"
             textSize = 17f
             isChecked = Prefs.ringFood(this@MainActivity)
             setOnCheckedChangeListener { _, checked ->
@@ -804,6 +976,16 @@ class MainActivity : Activity() {
                 AlarmScheduler.scheduleAll(this@MainActivity)
                 toast(if (checked) "Exercise alarms ON" else "Exercise alarms OFF")
             }
+        })
+
+        content.addView(heading("Shopping list"))
+        content.addView(body(
+            "What to buy for the scientific routine: soya, peanuts, oats, sattu, cocoa, " +
+                "banana, orange, eggs. About Rs 1,200/month. Home food is free."
+        ))
+        content.addView(bigButton("See shopping list") {
+            tab = "shopping"
+            render()
         })
 
         content.addView(heading("Routine start date"))
@@ -940,8 +1122,8 @@ class MainActivity : Activity() {
 
         content.addView(body(
             "\nCoach check: all 5 above should show ON. Then tap TEST ALARM and lock phone.\n\n" +
-                "Targets: 3,300-3,600 kcal/day, 115-130 g protein/day, gain 0.25-0.5 kg/week. " +
-                "Budget Rs 1,200/month special foods, home vegetables free, no fridge: cook fresh, small same-day buys."
+                "Food: about Rs 1,200/month shopping, home rice/roti/dal/vegetables/oil/spices free, " +
+                "no fridge: cook fresh, buy banana/orange/eggs small. Eat full portions, sleep 10:15 PM."
         ))
     }
 
