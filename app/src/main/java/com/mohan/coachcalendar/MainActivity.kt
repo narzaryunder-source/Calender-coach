@@ -11,9 +11,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
+import android.media.MediaPlayer
+import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
@@ -52,6 +56,13 @@ class MainActivity : Activity() {
     private var draftRing = true
     private var draftNameInput: EditText? = null
     private var draftEventInput: EditText? = null
+
+    // My voice alarm recording / preview state
+    private var voiceRecorder: MediaRecorder? = null
+    private var voicePreview: MediaPlayer? = null
+    private var isRecordingVoice = false
+    private val voiceHandler = Handler(Looper.getMainLooper())
+    private val voiceAutoStop = Runnable { stopVoiceRecording() }
 
     private val green = Color.rgb(27, 122, 67)
     private val dark = Color.rgb(16, 35, 26)
@@ -146,6 +157,7 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
+        stopVoicePreview()
         content.removeAllViews()
         // Shopping / builder screens belong to no tab; keep Today lit there.
         val litTab = if (tab in tabButtons) tab else "today"
@@ -897,6 +909,34 @@ detail = "What: $eventName.\nHow much: your choice.",
             }
         })
 
+        content.addView(heading("My voice alarm"))
+        content.addView(body(
+            if (isRecordingVoice) "Recording... bolo, phir Stop dabao."
+            else if (Prefs.hasVoiceAlarm(this)) "Voice saved. Alarm me yehi bajega."
+            else "Apni voice record karo. Alarm me bajegi."
+        ))
+        content.addView(CheckBox(this).apply {
+            text = "Use my voice"
+            textSize = 17f
+            isChecked = Prefs.useVoiceAlarm(this@MainActivity)
+            setOnCheckedChangeListener { _, checked ->
+                Prefs.setUseVoiceAlarm(this@MainActivity, checked)
+                toast(if (checked) "My voice ON" else "My voice OFF, normal alarm")
+            }
+        })
+        if (isRecordingVoice) {
+            content.addView(bigButton("Stop recording") { stopVoiceRecording() })
+        } else {
+            content.addView(bigButton(
+                if (Prefs.hasVoiceAlarm(this)) "Record voice again" else "Record voice"
+            ) { startVoiceRecording() })
+        }
+        if (Prefs.hasVoiceAlarm(this) && !isRecordingVoice) {
+            content.addView(bigButton("Play my voice") { playVoicePreview() })
+            content.addView(bigButton("Delete voice") { deleteVoiceRecording() })
+        }
+        content.addView(body("Max 30 seconds. Test alarm se check karo."))
+
         content.addView(heading("Buy list"))
         content.addView(bigButton("See buy list") {
             tab = "shopping"
@@ -1016,6 +1056,152 @@ content.addView(body("Start: $startLabel."))
         content.addView(bigButton("Open app settings") { openAppDetails() })
 
         content.addView(body("All ON? Tap TEST ALARM, lock phone."))
+        content.addView(body("Version 1.2 - My voice alarm"))
+    }
+
+    // ---- My voice alarm: record / play / delete ----
+
+    private fun startVoiceRecording() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 101)
+            return
+        }
+        stopVoicePreview()
+        val file = Prefs.voiceAlarmFile(this)
+        try {
+            @Suppress("DEPRECATION")
+            val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                MediaRecorder(this)
+            } else {
+                MediaRecorder()
+            }
+            recorder.apply {
+                setAudioSource(MediaRecorder.AudioSource.MIC)
+                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                setAudioSamplingRate(44100)
+                setAudioEncodingBitRate(96000)
+                setMaxDuration(30_000)
+                setOutputFile(file.absolutePath)
+                setOnInfoListener { _, what, _ ->
+                    if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) {
+                        stopVoiceRecording()
+                    }
+                }
+                prepare()
+                start()
+            }
+            voiceRecorder = recorder
+            isRecordingVoice = true
+            voiceHandler.removeCallbacks(voiceAutoStop)
+            voiceHandler.postDelayed(voiceAutoStop, 30_500)
+            render()
+            toast("Recording... bolo, phir Stop dabao.")
+        } catch (e: Exception) {
+            try { voiceRecorder?.release() } catch (ignored: Exception) { }
+            voiceRecorder = null
+            isRecordingVoice = false
+            toast("Record nahi hua. Mic allow karo, phir try karo.")
+            render()
+        }
+    }
+
+    private fun stopVoiceRecording() {
+        if (!isRecordingVoice) return
+        voiceHandler.removeCallbacks(voiceAutoStop)
+        var saved = false
+        try {
+            voiceRecorder?.stop()
+            saved = Prefs.hasVoiceAlarm(this)
+        } catch (e: Exception) {
+            // Max-duration auto-stop already stopped it: keep a real file.
+            // Too short / no audio: remove the bad file.
+            if (Prefs.voiceAlarmFile(this).length() > 10_000) {
+                saved = true
+            } else {
+                try { Prefs.voiceAlarmFile(this).delete() } catch (ignored: Exception) { }
+            }
+        }
+        try { voiceRecorder?.release() } catch (ignored: Exception) { }
+        voiceRecorder = null
+        isRecordingVoice = false
+        if (saved) {
+            Prefs.setUseVoiceAlarm(this, true)
+            toast("Voice saved. TEST ALARM dabakar check karo.")
+        } else {
+            toast("Bahut chhoti recording. Phir record karo.")
+        }
+        render()
+    }
+
+    private fun playVoicePreview() {
+        if (!Prefs.hasVoiceAlarm(this)) {
+            toast("Pehle voice record karo.")
+            return
+        }
+        stopVoicePreview()
+        try {
+            voicePreview = MediaPlayer().apply {
+                setDataSource(Prefs.voiceAlarmFile(this@MainActivity).absolutePath)
+                setOnCompletionListener { stopVoicePreview() }
+                prepare()
+                start()
+            }
+        } catch (e: Exception) {
+            stopVoicePreview()
+            toast("Voice play nahi hua. Phir record karo.")
+        }
+    }
+
+    private fun stopVoicePreview() {
+        try { voicePreview?.stop() } catch (e: Exception) { }
+        try { voicePreview?.release() } catch (e: Exception) { }
+        voicePreview = null
+    }
+
+    private fun deleteVoiceRecording() {
+        AlertDialog.Builder(this)
+            .setTitle("Delete voice?")
+            .setMessage("Normal alarm bajega.")
+            .setPositiveButton("Yes, delete") { d, _ ->
+                d.dismiss()
+                stopVoicePreview()
+                try { Prefs.voiceAlarmFile(this).delete() } catch (e: Exception) { }
+                render()
+                toast("Voice deleted.")
+            }
+            .setNegativeButton("Cancel") { d, _ -> d.dismiss() }
+            .show()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 101) {
+            if (grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            ) {
+                startVoiceRecording()
+            } else {
+                toast("Mic allow karo, tabhi voice record hogi.")
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        voiceHandler.removeCallbacks(voiceAutoStop)
+        if (isRecordingVoice) {
+            try { voiceRecorder?.stop() } catch (e: Exception) { }
+        }
+        try { voiceRecorder?.release() } catch (e: Exception) { }
+        voiceRecorder = null
+        stopVoicePreview()
+        super.onDestroy()
     }
 
     private fun bigButton(label: String, action: () -> Unit): Button = Button(this).apply {

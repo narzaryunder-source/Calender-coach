@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
@@ -25,6 +26,7 @@ import java.util.Locale
 class AlarmActivity : Activity() {
 
     private var ringtone: Ringtone? = null
+    private var voicePlayer: MediaPlayer? = null
     private var vibrator: Vibrator? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -116,6 +118,30 @@ class AlarmActivity : Activity() {
     }
 
     private fun startRinging() {
+        // His own voice first (looping, alarm stream). Default tone if no
+        // recording, toggle OFF, or playback fails for any reason.
+        if (Prefs.useVoiceAlarm(this) && Prefs.hasVoiceAlarm(this)) {
+            try {
+                voicePlayer = MediaPlayer().apply {
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    setDataSource(Prefs.voiceAlarmFile(this@AlarmActivity).absolutePath)
+                    isLooping = true
+                    setVolume(1f, 1f)
+                    prepare()
+                    start()
+                }
+                startVibration()
+                return
+            } catch (e: Exception) {
+                try { voicePlayer?.release() } catch (ignored: Exception) { }
+                voicePlayer = null
+            }
+        }
         // Alarm tone, looping, on the alarm audio stream (rings even if media volume is low).
         val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
@@ -129,7 +155,10 @@ class AlarmActivity : Activity() {
             }
             play()
         }
+        startVibration()
+    }
 
+    private fun startVibration() {
         vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
         } else {
@@ -146,6 +175,9 @@ class AlarmActivity : Activity() {
     }
 
     private fun stopAlarm() {
+        try { voicePlayer?.stop() } catch (e: Exception) { /* already stopped */ }
+        try { voicePlayer?.release() } catch (e: Exception) { /* already released */ }
+        voicePlayer = null
         try { ringtone?.stop() } catch (e: Exception) { /* already stopped */ }
         try { vibrator?.cancel() } catch (e: Exception) { /* already cancelled */ }
         try {
