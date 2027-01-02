@@ -5,5 +5,14 @@
         <item name="android:navigationBarColor">#10231A</item>
         <item name="android:statusBarColor">#10231A</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">#F4F8F5</item>
+        <item name="android:buttonStyle">@style/AppButton</item>
+    </style>
+
+    <!-- Flat buttons: no shadow and no press animator, so scrolling a
+         long screen does not flicker/redraw button shadows. -->
+    <style name="AppButton" parent="android:Widget.Material.Button">
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:elevation">0dp</item>
     </style>
 </resources>

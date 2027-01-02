@@ -117,12 +117,12 @@ object Routine {
 
     private fun lunchDetail(dayOfWeek: Int): String {
         val proteinQty = when (dayOfWeek) {
-            Calendar.THURSDAY -> "Soya 40g dry"
+            Calendar.THURSDAY -> "Soya 1 mutthi dry, paka 1.5 katori"
             Calendar.FRIDAY -> "Eggs 2 + dal 1 katori (or dal 1.5 katori)"
-            Calendar.SATURDAY -> "Soya 40g dry, or chicken/fish 120g same-day buy"
-            Calendar.TUESDAY -> "Rajma 1.5 katori cooked (70g dry)"
-            Calendar.WEDNESDAY -> "Chana 1.5 katori cooked (70g dry)"
-            else -> "Dal 1.5 katori cooked (60g dry)"
+            Calendar.SATURDAY -> "Soya 1 mutthi dry, or chicken/fish 1 hatheli piece, same-day buy"
+            Calendar.TUESDAY -> "Rajma 1 mutthi dry, paka 1.5 katori"
+            Calendar.WEDNESDAY -> "Chana 1 mutthi dry, paka 1.5 katori"
+            else -> "Dal 1 mutthi dry, paka 1.5 katori"
         }
         val proteinStep = when (dayOfWeek) {
             Calendar.THURSDAY, Calendar.SATURDAY ->
@@ -131,7 +131,7 @@ object Routine {
             else -> "Cook ${lunchProtein(dayOfWeek).lowercase()} soft with home spices."
         }
         return "What: Super Veggie + ${lunchProtein(dayOfWeek)} + rice/roti.\n" +
-            "How much: Veg 2 cups + rice 2.5 cups or roti 4.\n" +
+            "How much: Sabzi 2 katori + rice 2.5 katori or roti 4.\n" +
             "Protein: $proteinQty.\n" +
             "Make: 1. Cook home veg in little oil, garlic, jeera.\n" +
             "2. $proteinStep\n" +
@@ -140,10 +140,10 @@ object Routine {
 
     private fun dinnerDetail(dayOfWeek: Int): String {
         val proteinQty = when (dayOfWeek) {
-            Calendar.MONDAY, Calendar.FRIDAY -> "Soya 50-60g dry"
+            Calendar.MONDAY, Calendar.FRIDAY -> "Soya 1 badi mutthi dry, paka 1.5 katori"
             Calendar.TUESDAY, Calendar.SUNDAY -> "Eggs 2 + dal 1 katori"
-            Calendar.THURSDAY -> "Chana 1.5 katori cooked (70g dry)"
-            else -> "Dal 1.5 katori cooked (60g dry)"
+            Calendar.THURSDAY -> "Chana 1 mutthi dry, paka 1.5 katori"
+            else -> "Dal 1 mutthi dry, paka 1.5 katori"
         }
         val proteinStep = when (dayOfWeek) {
             Calendar.MONDAY, Calendar.FRIDAY ->
@@ -154,7 +154,7 @@ object Routine {
         }
         val fruit = if (isOrangeDay(dayOfWeek)) " + 1 orange" else ""
         return "What: ${dinnerProtein(dayOfWeek)} + rice/roti + veg$fruit.\n" +
-            "How much: Veg 2 cups + rice 2.5 cups or roti 4.\n" +
+            "How much: Sabzi 2 katori + rice 2.5 katori or roti 4.\n" +
             "Protein: $proteinQty.\n" +
             "Make: 1. $proteinStep\n" +
             "2. Eat full plate, slow.\n" +
@@ -192,11 +192,11 @@ object Routine {
         events += RoutineEvent(
             "breakfast", "Breakfast: Nutty Pudding", 8, 15, 8, 45, Category.FOOD, ring = true,
             detail = "What: Nutty Pudding.\n" +
-                "How much: Oats 50g + peanuts 40g + banana 1.\n" +
+                "How much: Oats 6 bade chammach + peanuts 1 mutthi + banana 1.\n" +
                 "Make: 1. Oats + warm water, wait 5 min.\n" +
                 "2. Mix ground peanuts. 3. Cut banana on top.\n" +
                 "4. Eat full bowl. No sugar.",
-            what = "What: oats 50g + peanuts 40g + banana 1"
+            what = "What: oats 6 chammach + peanuts 1 mutthi + banana 1"
         )
         events += RoutineEvent(
             "lunch", "Lunch: Super Veggie + " +
@@ -204,16 +204,16 @@ object Routine {
                 else lunchProtein(dayOfWeek),
             13, 0, 13, 45, Category.FOOD, ring = true,
             detail = lunchDetail(dayOfWeek),
-            what = "What: veg 2 cups + ${lunchProtein(dayOfWeek).lowercase()} + rice/roti"
+            what = "What: sabzi 2 katori + ${lunchProtein(dayOfWeek).lowercase()} + rice/roti"
         )
         events += RoutineEvent(
             "snack", "Peanut cinnamon shake", 16, 0, 16, 20, Category.FOOD, ring = true,
             detail = "What: Peanut cinnamon shake.\n" +
-                "How much: Peanuts 30g + water 1 glass + cinnamon 1/4 tsp.\n" +
+                "How much: Peanuts 2 bade chammach + water 1 glass + dalchini 2 chutki.\n" +
                 "Make: 1. Blend peanuts + water + cinnamon.\n" +
                 "2. Drink fresh. Banana only if extra.\n" +
-                "Some days: sattu drink 40g + water instead.",
-            what = "What: peanuts 30g + cinnamon 1/4 tsp shake"
+                "Some days: sattu 4 bade chammach + water 1 glass instead.",
+            what = "What: peanuts 2 chammach + dalchini 2 chutki shake"
         )
         events += RoutineEvent(
             "walk", "Zone 1 walk", 17, 30, 18, 0, Category.EXERCISE, ring = true,
@@ -333,17 +333,17 @@ fun randomEventsFor(date: Calendar): List<RoutineEvent> {
         "What: $training, 60 min")
     events += event("breakfast", "Breakfast: $breakfastFood", trainingStart + 75, 30,
         Category.FOOD, true,
-        "What: $breakfastFood.\nHow much: Oats 50g + peanuts 40g + banana 1. No sugar.",
-        "What: oats 50g + peanuts 40g + banana 1")
+        "What: $breakfastFood.\nHow much: Oats 6 bade chammach + peanuts 1 mutthi + banana 1. No sugar.",
+        "What: oats 6 chammach + peanuts 1 mutthi + banana 1")
     events += event("lunch", "Lunch: $lunchFood", lunch, 45,
         Category.FOOD, true,
         "What: $lunchFood + rice/roti.\n" +
-            "How much: Veg 2 cups + rice 2.5 cups or roti 4 + protein 1.5 katori.",
+            "How much: Sabzi 2 katori + rice 2.5 katori or roti 4 + protein 1.5 katori.",
         "What: $lunchFood + rice/roti")
     events += event("snack", shakeFood, snack, 20,
         Category.FOOD, true,
         "What: $shakeFood.\n" +
-            "How much: Peanuts 30g + cinnamon 1/4 tsp, or sattu 40g. No sugar.",
+            "How much: Peanuts 2 bade chammach + dalchini 2 chutki, or sattu 4 bade chammach. No sugar.",
         "What: $shakeFood, no sugar")
     events += event("walk", "Zone 1 walk", walk, 30,
         Category.EXERCISE, true,
@@ -352,7 +352,7 @@ fun randomEventsFor(date: Calendar): List<RoutineEvent> {
     events += event("dinner", "Dinner: $dinnerFood", dinner, 30,
         Category.FOOD, true,
         "What: $dinnerFood + rice/roti.\n" +
-            "How much: Veg 2 cups + rice 2.5 cups or roti 4 + protein 1.5 katori.",
+            "How much: Sabzi 2 katori + rice 2.5 katori or roti 4 + protein 1.5 katori.",
         "What: $dinnerFood + rice/roti")
     events += event("study", "Study: Economics", dinner + 45, 60, Category.LIFE, false,
         "What: Economics study.\nHow much: 60 min, phone away.",

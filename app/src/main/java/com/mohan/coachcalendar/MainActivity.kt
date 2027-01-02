@@ -41,6 +41,8 @@ class MainActivity : Activity() {
     private var selectedDate: Calendar = Calendar.getInstance()
     private var tab: String = "today"
     private lateinit var content: LinearLayout
+    private lateinit var scrollView: ScrollView
+    private var firstResume = true
     private val tabButtons = mutableMapOf<String, Button>()
 
     private fun dp(value: Int): Int =
@@ -71,15 +73,43 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // If Android killed/recreated us (low memory, rotation, dark mode),
+        // come back on the same tab, same date, same scroll place.
+        if (savedInstanceState != null) {
+            tab = savedInstanceState.getString("tab") ?: "today"
+            val savedTime = savedInstanceState.getLong("selectedDate", 0L)
+            if (savedTime > 0L) {
+                selectedDate = Calendar.getInstance().apply { timeInMillis = savedTime }
+            }
+        }
         requestNotificationPermission()
         AlarmScheduler.scheduleAll(this)
         buildUi()
+        val savedScroll = savedInstanceState?.getInt("scrollY", 0) ?: 0
+        if (savedScroll > 0 && ::scrollView.isInitialized) {
+            scrollView.post { scrollView.scrollTo(0, savedScroll) }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("tab", tab)
+        outState.putLong("selectedDate", selectedDate.timeInMillis)
+        if (::scrollView.isInitialized) outState.putInt("scrollY", scrollView.scrollY)
     }
 
     override fun onResume() {
         super.onResume()
         AlarmScheduler.scheduleAll(this)
-        if (::content.isInitialized) render()
+        // onCreate already drew the screen. Drawing it again on the first
+        // onResume made the whole screen blink right after opening.
+        if (firstResume) {
+            firstResume = false
+            return
+        }
+        // Coming back from system Settings: refresh ON/OFF lines, but keep
+        // the scroll place so the screen does not blink back to the top.
+        if (::content.isInitialized) render(preserveScroll = true)
     }
 
     private fun requestNotificationPermission() {
@@ -147,18 +177,42 @@ class MainActivity : Activity() {
         }
         root.addView(tabs)
 
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(40, 16, 40, 64)
+        scrollView = ScrollView(this).apply {
+            // Fixed height (weight 1) + same background as the page, so
+            // scrolling never redraws a different-coloured empty area.
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+            setBackgroundColor(lightBg)
+            isFillViewport = true
+            isFocusable = false
+            isFocusableInTouchMode = false
         }
-        root.addView(ScrollView(this).apply { addView(content) })
+        root.addView(scrollView)
         setContentView(root)
         render()
     }
 
-    private fun render() {
+    /**
+     * Draw the current screen.
+     *
+     * Blink fix: the new screen is built off-screen first, then swapped in
+     * one step. The old code emptied the ScrollView first (removeAllViews),
+     * so for a moment the page height was zero: the screen flashed blank
+     * and the scroll position jumped back to the top and never returned.
+     * preserveScroll = true keeps the exact scroll place (Settings return,
+     * voice record, builder edits). Tab/date changes start at the top.
+     */
+    private fun render(preserveScroll: Boolean = false) {
         stopVoicePreview()
-        content.removeAllViews()
+        val savedScrollY =
+            if (preserveScroll && ::scrollView.isInitialized) scrollView.scrollY else 0
+        val newContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 16, 40, 64)
+            setBackgroundColor(lightBg)
+        }
+        content = newContent
         // Shopping / builder screens belong to no tab; keep Today lit there.
         val litTab = if (tab in tabButtons) tab else "today"
         for ((key, button) in tabButtons) {
@@ -180,6 +234,28 @@ class MainActivity : Activity() {
             "shopping" -> renderShopping()
             "settings" -> renderSettings()
             else -> renderDay(selectedDate, isTodayTab = true)
+        }
+        if (::scrollView.isInitialized) {
+            scrollView.removeAllViews()
+            scrollView.addView(newContent)
+            if (savedScrollY > 0) {
+                // Restore after the new page is measured, else Android
+                // clamps the scroll to the old (shorter) height.
+                newContent.addOnLayoutChangeListener(
+                    object : android.view.View.OnLayoutChangeListener {
+                        override fun onLayoutChange(
+                            v: android.view.View?, left: Int, top: Int,
+                            right: Int, bottom: Int, oldLeft: Int, oldTop: Int,
+                            oldRight: Int, oldBottom: Int
+                        ) {
+                            newContent.removeOnLayoutChangeListener(this)
+                            scrollView.scrollTo(0, savedScrollY)
+                        }
+                    }
+                )
+            } else {
+                scrollView.post { scrollView.scrollTo(0, 0) }
+            }
         }
     }
 
@@ -417,7 +493,7 @@ class MainActivity : Activity() {
                 // Cancel everything old, then schedule from the new start date.
                 AlarmScheduler.cancelAll(this)
                 AlarmScheduler.scheduleAll(this)
-                render()
+                render(preserveScroll = true)
                 val fmt = SimpleDateFormat("d MMMM yyyy", Locale.US)
                 val label = fmt.format(Prefs.startDate(this).time)
                 toast("Start: $label.")
@@ -453,7 +529,7 @@ class MainActivity : Activity() {
                 // Clear the old alarm first, then schedule with the new time.
                 AlarmScheduler.cancelEvent(this, event.id)
                 AlarmScheduler.scheduleAll(this)
-                render()
+                render(preserveScroll = true)
                 val label = RoutineEvent.formatTime(hourOfDay, minute)
                 toast(
                     if (event.ring) "${event.title} set to $label. Alarm updated."
@@ -571,7 +647,7 @@ class MainActivity : Activity() {
                     AlarmScheduler.cancelAll(this)
                     AlarmScheduler.scheduleAll(this)
                     toast("Routine deleted.")
-                    render()
+                    render(preserveScroll = true)
                 }
             )
         }
@@ -623,7 +699,7 @@ class MainActivity : Activity() {
             TimePickerDialog(this, { _, h, m ->
                 draftHour = h
                 draftMinute = m
-                render()
+                render(preserveScroll = true)
             }, draftHour, draftMinute, false).show()
         })
 
@@ -673,7 +749,7 @@ detail = "What: $eventName.\nHow much: your choice.",
             )
             draftEvents.sortBy { it.hour * 60 + it.minute }
             draftEventName = ""
-            render()
+            render(preserveScroll = true)
             toast("Event added: $eventName")
         })
 
@@ -708,7 +784,7 @@ detail = "What: $eventName.\nHow much: your choice.",
                 setOnClickListener {
                     draftName = nameInput.text.toString()
                     draftEvents.remove(event)
-                    render()
+                    render(preserveScroll = true)
                 }
             })
             content.addView(row)
@@ -762,8 +838,8 @@ detail = "What: $eventName.\nHow much: your choice.",
             "Soya 1kg, local Rs120 or less",
             "Peanuts 1kg",
             "Oats 1kg",
-            "Sattu 500g",
-            "Cinnamon 100g",
+            "Sattu 1 chhota pack",
+            "Dalchini 1 chhota pack",
             "Banana 4 at a time",
             "Orange 1 pack/week",
             "Eggs 6, 2 times/week"
@@ -964,7 +1040,7 @@ content.addView(body("Start: $startLabel."))
                     Prefs.clearAllEditedTimes(this)
                     AlarmScheduler.cancelAll(this)
                     AlarmScheduler.scheduleAll(this)
-                    render()
+                    render(preserveScroll = true)
                     toast("Coach times back.")
                 }
                 .setNegativeButton("Cancel") { d, _ -> d.dismiss() }
@@ -1056,7 +1132,7 @@ content.addView(body("Start: $startLabel."))
         content.addView(bigButton("Open app settings") { openAppDetails() })
 
         content.addView(body("All ON? Tap TEST ALARM, lock phone."))
-        content.addView(body("Version 1.2 - My voice alarm"))
+        content.addView(body("Version 1.3 - Scroll blink fix"))
     }
 
     // ---- My voice alarm: record / play / delete ----
@@ -1097,14 +1173,14 @@ content.addView(body("Start: $startLabel."))
             isRecordingVoice = true
             voiceHandler.removeCallbacks(voiceAutoStop)
             voiceHandler.postDelayed(voiceAutoStop, 30_500)
-            render()
+            render(preserveScroll = true)
             toast("Recording... bolo, phir Stop dabao.")
         } catch (e: Exception) {
             try { voiceRecorder?.release() } catch (ignored: Exception) { }
             voiceRecorder = null
             isRecordingVoice = false
             toast("Record nahi hua. Mic allow karo, phir try karo.")
-            render()
+            render(preserveScroll = true)
         }
     }
 
@@ -1133,7 +1209,7 @@ content.addView(body("Start: $startLabel."))
         } else {
             toast("Bahut chhoti recording. Phir record karo.")
         }
-        render()
+        render(preserveScroll = true)
     }
 
     private fun playVoicePreview() {
@@ -1169,7 +1245,7 @@ content.addView(body("Start: $startLabel."))
                 d.dismiss()
                 stopVoicePreview()
                 try { Prefs.voiceAlarmFile(this).delete() } catch (e: Exception) { }
-                render()
+                render(preserveScroll = true)
                 toast("Voice deleted.")
             }
             .setNegativeButton("Cancel") { d, _ -> d.dismiss() }
